@@ -221,3 +221,65 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# ==============================================================================
+# VyapaarAI Project Additions
+# ==============================================================================
+
+# Environment variables and secrets
+.env.*
+!.env.example
+*.pem
+*.key
+secrets/
+
+# SQLite databases and journal / WAL files
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite-journal
+*.sqlite-wal
+*.sqlite-shm
+*.sqlite3
+*.sqlite3-journal
+*.sqlite3-wal
+*.sqlite3-shm
+
+# Node.js and Next.js
+node_modules/
+.next/
+out/
+.turbo/
+*.tsbuildinfo
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# Temporary and OS files
+tmp/
+temp/
+*.tmp
+*.bak
+*.swp
+.DS_Store
+Thumbs.db
+
+# Model checkpoints, weights, and large datasets
+ml-adaption/checkpoints/
+ml-adaption/models/
+ml-adaption/outputs/
+ml-adaption/dataset/raw/
+ml-adaption/dataset/processed/
+*.safetensors
+*.bin
+*.pt
+*.pth
+*.onnx
+*.gguf
+*.ckpt
+*.parquet
+*.tar.gz
+*.zip

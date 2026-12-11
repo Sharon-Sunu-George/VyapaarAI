@@ -1,2 +1,189 @@
 # VyapaarAI
-AI powered business assistant for neighbourhood retailers, turning informal orders into organized business records.
+
+**AI-powered business assistant for neighbourhood retailers, turning informal orders into organized business records.**
+
+---
+
+## Project Overview
+
+VyapaarAI is a software project built for small neighbourhood retailers in India—particularly grocery and *kirana* stores. Its goal is to help shopkeepers convert everyday, informal business inputs into structured, verifiable digital records without forcing them to change how their customers place orders.
+
+Shopkeepers routinely receive business information in unstructured formats:
+
+- Typed customer orders (via chat or quick notes, often in mixed English, Hindi, or regional transliterations)
+- Handwritten shopping lists on paper
+- Product names and shorthand quantities
+- Supplier invoices and bills
+- Payment and credit (*udhaar*) notes
+
+VyapaarAI pairs Optical Character Recognition (OCR) with an adapted language model and a shop-specific memory system to parse these inputs into structured drafts. Every extracted record is presented to the shopkeeper for review and correction before it is saved.
+
+---
+
+## Problem Statement
+
+Neighbourhood kirana stores handle high daily transaction volumes with informal workflows. Customers send lists as WhatsApp text, voice-transcribed notes, or photos of handwritten slips. Tracking items, quantities, supplier bills, and credit balances manually in notebooks leads to missed items, calculation errors, and difficulty reviewing daily sales or outstanding credit.
+
+Generic accounting or POS software often requires strict, manual data entry using standardized SKUs, which is too slow for busy shopkeepers and does not handle local product nicknames, mixed-language shorthand, or handwritten lists.
+
+---
+
+## Proposed Solution
+
+VyapaarAI bridges the gap between informal inputs and structured bookkeeping by:
+
+1. Accepting raw text or images of handwritten lists and bills.
+2. Extracting text from images via OCR and interpreting the content with a compact, domain-adapted language model.
+3. Resolving shop-specific product aliases (e.g., local shorthand or brand preferences) using a separate database-backed merchant memory rather than baking store-specific data into the model weights.
+4. Enforcing deterministic backend validation and **mandatory human-in-the-loop confirmation** before any record is committed to the database.
+
+---
+
+## How VyapaarAI Works
+
+The planned end-to-end workflow follows seven steps:
+
+1. **Input:** The shopkeeper enters a typed order or uploads an image (handwritten list or bill).
+2. **OCR Extraction:** If the input is an image, OCR extracts the raw text.
+3. **AI Interpretation:** An adapted language model parses the raw text into a structured draft (items, quantities, units, customer/payment hints).
+4. **Merchant Memory Resolution:** Store-specific product aliases and past corrections are applied from a dedicated database lookup.
+5. **Backend Validation:** Deterministic backend rules validate schemas, units, quantities, and totals.
+6. **Human Verification:** The shopkeeper reviews the parsed draft, edits any mistakes, and confirms the order. **Human confirmation is mandatory before saving.**
+7. **Persistence:** Confirmed records are stored in the SQLite database and reflected in order history and summaries.
+
+---
+
+## Core Planned Features
+
+*All features below are currently planned and not yet implemented.*
+
+- **Informal Order Parsing:** Convert free-form typed text and handwritten list images into structured line items.
+- **Mandatory Review & Correction UI:** Side-by-side or inline review screen where the shopkeeper verifies, edits, or rejects AI-extracted items before saving.
+- **Merchant Memory (Alias & Correction Learning):** Database-backed mapping of informal/local item names to a shop's canonical products, updated when the shopkeeper corrects a parsed item.
+- **Order & Record Management:** Searchable list of confirmed orders with line-item details and payment/credit status.
+- **Basic Business Summary:** Daily/periodic overview of confirmed orders, item counts, and payment/credit totals.
+- **Supplier Bill Intake (Future Scope):** Parsing incoming supplier invoices into structured stock/expense records.
+
+---
+
+## AI Architecture Overview
+
+VyapaarAI separates responsibilities across three distinct layers so that no single component is overloaded:
+
+1. **General Model Intelligence (Fine-Tuned SLM):**
+   - Responsible for understanding noisy, mixed-language retail text (quantities, units, item boundaries, payment intent).
+   - Trained via fine-tuning on retail/kirana order patterns rather than memorizing individual shop inventories.
+2. **Merchant Memory (Database-Backed):**
+   - Stores shop-specific product aliases, preferred units, and historical shopkeeper corrections in SQLite.
+   - Keeps personalization fast, inspectable, and isolated per shop without retraining the model.
+3. **Deterministic Backend Logic:**
+   - Handles schema validation (Pydantic), arithmetic calculations, state transitions, and persistence (SQLAlchemy).
+   - Ensures the AI never directly writes unvalidated or unconfirmed data to the database.
+
+For a detailed breakdown and system diagram, see [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
+
+---
+
+## Planned Technology Stack
+
+| Layer | Planned Technology | Notes |
+| :--- | :--- | :--- |
+| **Frontend** | Next.js, React, TypeScript, Tailwind CSS | Web UI for order entry, review, and summaries |
+| **Backend** | Python, FastAPI | REST API and orchestration |
+| **Validation** | Pydantic | Strict request/response and draft validation |
+| **Database** | SQLite with SQLAlchemy | Local relational storage and merchant memory |
+| **OCR** | PaddleOCR | Subject to evaluation and accuracy testing on handwritten lists |
+| **AI Training** | Adaption Labs Adaptive Data & AutoScientist | Dataset curation and fine-tuning workflows |
+| **Initial Model Candidate** | Qwen 3.5 0.8B | Subject to availability, hardware constraints, and training results |
+
+*Note: These are planned technology choices. Dependencies have not been installed yet, and neither OCR nor model inference is implemented or production-ready.*
+
+---
+
+## Repository Structure
+
+```text
+VyapaarAI/
+├── backend/              # Planned FastAPI service, DB models, OCR & inference wrappers
+│   └── README.md
+├── frontend/             # Planned Next.js + TypeScript + Tailwind web application
+│   └── README.md
+├── ml-adaption/          # Planned model fine-tuning and evaluation scripts
+│   ├── dataset/          # Dataset schemas, formatting scripts, and small manifests
+│   │   └── README.md
+│   └── README.md
+├── sample-data/          # Anonymized/synthetic sample orders and test inputs
+│   └── README.md
+├── docs/                 # Architecture and API planning documentation
+│   ├── ARCHITECTURE.md
+│   └── API_CONTRACT.md
+├── .gitignore            # Git ignore rules for Python, Node/Next.js, SQLite, secrets, and ML artifacts
+├── LICENSE               # MIT License
+└── README.md             # Project overview and documentation
+```
+
+---
+
+## Development Status
+
+**Current Stage:** Repository initialization and planning.
+
+- **Implemented:** Repository structure, `.gitignore`, license, architecture documentation (`docs/ARCHITECTURE.md`), and initial API contract (`docs/API_CONTRACT.md`).
+- **Not Yet Implemented:** Backend API, SQLite database schema, frontend application, OCR integration, model fine-tuning, and inference pipeline.
+
+No model has been fine-tuned yet, and no OCR or inference components are ready for use.
+
+---
+
+## Team Contribution Instructions
+
+VyapaarAI is being developed by a four-person student team. To keep work organized while modules are being built:
+
+### Suggested Area Ownership
+
+| Role / Focus Area | Primary Directories | Planned Responsibilities |
+| :--- | :--- | :--- |
+| **1. Backend & Database** | `backend/`, `docs/API_CONTRACT.md` | FastAPI endpoints, Pydantic schemas, SQLAlchemy models, SQLite setup, deterministic validation, and merchant memory lookup |
+| **2. Frontend & Review UI** | `frontend/` | Next.js app, order entry/upload flows, mandatory human confirmation & correction UI, order history, and summary views |
+| **3. ML Adaptation & Evaluation** | `ml-adaption/`, `sample-data/` | Dataset curation with Adaptive Data, fine-tuning experiments with AutoScientist, prompt/schema design, and parsing evaluation |
+| **4. OCR & Pipeline Integration** | `backend/`, `sample-data/`, `docs/` | PaddleOCR evaluation on handwritten lists, image preprocessing, end-to-end parse pipeline integration, and testing |
+
+*Note: These tracks represent planned ownership areas; none of these components are implemented yet.*
+
+### Git Workflow
+
+1. Create a feature branch from `main` using a descriptive name (e.g., `docs/api-updates`, `feat/backend-scaffold`, `ml/dataset-schema`).
+2. Keep commits focused and clear.
+3. **Never commit** `.env` files, API keys, credentials, SQLite `.db` files, `node_modules/`, Python virtual environments, model weights/checkpoints, or private customer data.
+4. Open a pull request into `main` for team review before merging.
+
+---
+
+## Setup Instructions
+
+At this stage, only documentation and repository scaffolding exist. There is no runnable backend, frontend, or ML pipeline to install yet.
+
+To clone the repository locally:
+
+```bash
+git clone <repository-url>
+cd VyapaarAI
+```
+
+Setup instructions for the Python backend, Next.js frontend, and ML environment will be added to their respective directory READMEs once those components are initialized.
+
+---
+
+## Future Roadmap
+
+1. **Phase 1 — Foundation & Contracts:** Finalize API contract, database schema, and sample dataset format. *(In progress)*
+2. **Phase 2 — Core Backend & Persistence:** Scaffold FastAPI, SQLite/SQLAlchemy models, and order confirmation endpoints.
+3. **Phase 3 — Frontend & Review Workflow:** Build Next.js UI for order entry, mandatory shopkeeper review/correction, and order listing.
+4. **Phase 4 — OCR & Model Adaptation:** Evaluate PaddleOCR on sample handwritten lists and run initial fine-tuning experiments on the candidate model.
+5. **Phase 5 — Merchant Memory & Integration:** Connect alias resolution and correction feedback loop to the database and verify end-to-end flow.
+
+---
+
+## License
+
+This project is licensed under the MIT License. See [`LICENSE`](LICENSE) for details.
