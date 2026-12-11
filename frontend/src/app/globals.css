@@ -1,3 +1,49 @@
+@import url('https://fonts.googleapis.com/css2?family=Figtree:wght@500;600;700&family=JetBrains+Mono:wght@400;500&family=Noto+Sans:wght@400;500;600&display=swap');
+
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
+
+:root {
+  --font-figtree: 'Figtree', system-ui, sans-serif;
+  --font-noto-sans: 'Noto Sans', system-ui, sans-serif;
+  --font-jetbrains-mono: 'JetBrains Mono', monospace;
+  --color-background: #F8FAFC;
+  --color-card: #FFFFFF;
+  --color-muted: #F1F5F9;
+  --color-foreground: #0F172A;
+  --color-muted-foreground: #475569;
+  --color-border: #CBD5E1;
+  --color-primary: #1E3A5F;
+  --color-primary-hover: #162C49;
+  --color-success: #15803D;
+  --color-success-bg: #DCFCE7;
+  --color-warning: #B45309;
+  --color-warning-bg: #FEF3C7;
+  --color-memory: #0F766E;
+  --color-memory-bg: #CCFBF1;
+  --color-destructive: #DC2626;
+}
+
+@layer base {
+  html {
+    background-color: var(--color-background);
+    color: var(--color-foreground);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  body {
+    font-family: var(--font-noto-sans), system-ui, sans-serif;
+    background-color: var(--color-background);
+    color: var(--color-foreground);
+  }
+
+  h1, h2, h3, h4 {
+    font-family: var(--font-figtree), system-ui, sans-serif;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+

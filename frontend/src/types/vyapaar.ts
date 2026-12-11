@@ -1,6 +1,7 @@
 export type ExtractionPaymentStatus = "paid" | "pending" | "unknown";
 export type PaymentStatus = "paid" | "pending";
 export type ItemStatus = "clear" | "ambiguous";
+export type ItemConfidence = "confirmed" | "ambiguous";
 export type OrderSourceType = "text" | "image";
 
 export interface ExtractedOrderItem {
@@ -51,12 +52,12 @@ export interface ProductAlias {
   alias_term: string;
   canonical_name: string;
   usage_count: number;
+  updated_at: string;
 }
 
 export interface TopProduct {
-  product_name: string;
-  quantity: number;
-  unit: string | null;
+  product: string;
+  orders: number;
 }
 
 export interface DashboardInsights {
@@ -68,17 +69,21 @@ export interface DashboardInsights {
 
 export interface OrderItem {
   id: number;
-  item_name: string;
+  order_id: number;
+  raw_term: string;
+  product_name: string;
   quantity: number | null;
   unit: string | null;
-  unit_price: number | null;
-  line_total: number | null;
+  confidence: ItemConfidence;
 }
 
 export interface OrderResponse {
   id: number;
   customer_name: string;
+  raw_input: string;
+  source_type: OrderSourceType;
   payment_status: PaymentStatus;
+  notes: string | null;
   total_amount: number;
   item_count: number;
   created_at: string;
