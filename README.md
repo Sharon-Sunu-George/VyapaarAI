@@ -55,7 +55,7 @@ The planned end-to-end workflow follows seven steps:
 
 ## Core Planned Features
 
-*All features below are currently planned and not yet implemented.*
+*These are the planned product capabilities; the backend API and data persistence are implemented, while OCR and model integration remain dependent on optional local services.*
 
 - **Informal Order Parsing:** Convert free-form typed text and handwritten list images into structured line items.
 - **Mandatory Review & Correction UI:** Side-by-side or inline review screen where the shopkeeper verifies, edits, or rejects AI-extracted items before saving.
@@ -96,7 +96,7 @@ For a detailed breakdown and system diagram, see [`docs/ARCHITECTURE.md`](docs/A
 | **AI Training** | Adaption Labs Adaptive Data & AutoScientist | Dataset curation and fine-tuning workflows |
 | **Initial Model Candidate** | Qwen 3.5 0.8B | Subject to availability, hardware constraints, and training results |
 
-*Note: These are planned technology choices. Dependencies have not been installed yet, and neither OCR nor model inference is implemented or production-ready.*
+*Note: The backend API is implemented. Image OCR is optional, and model inference requires a configured compatible local or hosted endpoint.*
 
 ---
 
@@ -104,7 +104,7 @@ For a detailed breakdown and system diagram, see [`docs/ARCHITECTURE.md`](docs/A
 
 ```text
 VyapaarAI/
-├── backend/              # Planned FastAPI service, DB models, OCR & inference wrappers
+├── backend/              # FastAPI service, DB models, OCR & inference wrappers
 │   └── README.md
 ├── frontend/             # Planned Next.js + TypeScript + Tailwind web application
 │   └── README.md
@@ -126,12 +126,12 @@ VyapaarAI/
 
 ## Development Status
 
-**Current Stage:** Repository initialization and planning.
+**Current Stage:** Backend API and persistence implementation, with frontend integration in progress.
 
-- **Implemented:** Repository structure, `.gitignore`, license, architecture documentation (`docs/ARCHITECTURE.md`), and initial API contract (`docs/API_CONTRACT.md`).
-- **Not Yet Implemented:** Backend API, SQLite database schema, frontend application, OCR integration, model fine-tuning, and inference pipeline.
+- **Implemented:** FastAPI order extraction and confirmation routes, SQLite models and persistence, merchant alias memory, configurable LLM integration, and frontend application scaffolding.
+- **Not Yet Production-Ready:** OCR dependencies and model hosting/training; extraction requires a configured LLM endpoint.
 
-No model has been fine-tuned yet, and no OCR or inference components are ready for use.
+No model has been fine-tuned, and OCR remains an optional integration.
 
 ---
 
@@ -148,7 +148,7 @@ VyapaarAI is being developed by a four-person student team. To keep work organiz
 | **3. ML Adaptation & Evaluation** | `ml-adaption/`, `sample-data/` | Dataset curation with Adaptive Data, fine-tuning experiments with AutoScientist, prompt/schema design, and parsing evaluation |
 | **4. OCR & Pipeline Integration** | `backend/`, `sample-data/`, `docs/` | PaddleOCR evaluation on handwritten lists, image preprocessing, end-to-end parse pipeline integration, and testing |
 
-*Note: These tracks represent planned ownership areas; none of these components are implemented yet.*
+*Note: Feature ownership remains organized by these areas as development continues.*
 
 ### Git Workflow
 
@@ -161,8 +161,6 @@ VyapaarAI is being developed by a four-person student team. To keep work organiz
 
 ## Setup Instructions
 
-At this stage, only documentation and repository scaffolding exist. There is no runnable backend, frontend, or ML pipeline to install yet.
-
 To clone the repository locally:
 
 ```bash
@@ -170,7 +168,26 @@ git clone <repository-url>
 cd VyapaarAI
 ```
 
-Setup instructions for the Python backend, Next.js frontend, and ML environment will be added to their respective directory READMEs once those components are initialized.
+### Backend
+
+From the repository root, install and start the FastAPI service in PowerShell:
+
+```powershell
+cd backend
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install -r requirements.txt
+Copy-Item .env.example .env
+uvicorn app.main:app --reload
+```
+
+The backend runs at `http://localhost:8000`; interactive API documentation is
+available at `http://localhost:8000/docs`. Configure an Ollama-compatible LLM
+endpoint in `backend/.env`. Image OCR is optional and requires Pillow, numpy,
+and either PaddleOCR or EasyOCR.
+
+Frontend and ML setup instructions are maintained in their respective
+directory READMEs.
 
 ---
 

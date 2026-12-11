@@ -1,23 +1,26 @@
 # Backend
 
-This directory will hold the **VyapaarAI** backend service.
+The VyapaarAI backend provides the FastAPI order API, SQLite persistence, and
+merchant product-alias memory.
 
-## Planned Stack
+## Run locally
 
-- **Framework:** Python, FastAPI
-- **Validation:** Pydantic
-- **Database:** SQLite with SQLAlchemy
-- **OCR:** PaddleOCR (subject to evaluation and testing)
-- **Model Integration:** Inference wrapper for the adapted language model and merchant memory lookup
+From this directory, create and activate a virtual environment, then install
+the dependencies:
 
-## What Belongs Here
+```powershell
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install -r requirements.txt
+Copy-Item .env.example .env
+uvicorn app.main:app --reload
+```
 
-- FastAPI application entry point and API route handlers
-- Pydantic request/response schemas
-- SQLAlchemy models and database session management
-- Merchant memory service (product alias resolution and correction tracking)
-- OCR preprocessing and extraction pipeline
-- Deterministic business logic (totals, validation, status transitions, dashboard summaries)
-- Backend unit and integration tests
+The API is available at `http://localhost:8000`, with interactive
+documentation at `http://localhost:8000/docs`. Extraction requires an
+Ollama-compatible chat endpoint; configure `LLM_BASE_URL`, `LLM_MODEL`, and
+optionally `LLM_API_KEY` in `.env`.
 
-> **Status:** Not yet implemented. See [`docs/ARCHITECTURE.md`](../docs/ARCHITECTURE.md) and [`docs/API_CONTRACT.md`](../docs/API_CONTRACT.md) for the planned design.
+Image OCR is optional. Install Pillow, numpy, and either PaddleOCR or EasyOCR
+to enable it. The SQLite database is created as `vyapaar.db` in this directory
+when the app starts.
