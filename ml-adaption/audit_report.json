@@ -1,0 +1,157 @@
+{
+  "summary_status": {
+    "schema_integrity": "PASS",
+    "ambiguity_rules": "PASS",
+    "unit_normalization": "PASS",
+    "payment_cue_consistency": "PASS",
+    "product_naming_drift": "WARN",
+    "duplicates_and_overlap": "PASS",
+    "template_diversity": "PASS"
+  },
+  "schema_errors": [],
+  "label_consistency": {
+    "ambiguity_issues_count": 0,
+    "ambiguity_issues": [],
+    "unit_issues_count": 0,
+    "unit_issues_by_unit": {},
+    "unit_issues": [],
+    "payment_cue_issues_count": 0,
+    "payment_cue_issues": []
+  },
+  "product_naming_drift": {
+    "train_unique_products": 98,
+    "eval_unique_products": 85,
+    "eval_unseen_in_train": [],
+    "near_duplicates": [
+      {
+        "eval_product": "Ariel Detergent",
+        "train_product": "Tide Detergent",
+        "similarity": 0.828
+      },
+      {
+        "eval_product": "Basmati Rice",
+        "train_product": "Rice",
+        "similarity": 0.5
+      },
+      {
+        "eval_product": "Rice",
+        "train_product": "Basmati Rice",
+        "similarity": 0.5
+      },
+      {
+        "eval_product": "Tide Detergent",
+        "train_product": "Ariel Detergent",
+        "similarity": 0.828
+      }
+    ]
+  },
+  "diversity_and_distributions": {
+    "train_duplicates": [],
+    "eval_duplicates": [],
+    "train_eval_overlap": [],
+    "template_repetitiveness": {
+      "total_prompts": 360,
+      "unique_skeletons": 286,
+      "unique_skeleton_ratio": 0.794,
+      "max_single_skeleton_share": 0.033,
+      "top_skeletons": [
+        {
+          "skeleton": "<ITEM>, <ITEM>, <ITEM>",
+          "count": 12
+        },
+        {
+          "skeleton": "<ITEM>, <ITEM>, <ITEM>, <ITEM>",
+          "count": 11
+        },
+        {
+          "skeleton": "<CUST>: <ITEM>, <ITEM>, <ITEM>, <ITEM>, <ITEM>",
+          "count": 8
+        },
+        {
+          "skeleton": "<CUST>: <ITEM>, <ITEM>, <ITEM>",
+          "count": 5
+        },
+        {
+          "skeleton": "<ITEM>, <ITEM>",
+          "count": 5
+        },
+        {
+          "skeleton": "<ITEM>, <ITEM>, <ITEM>, and <ITEM>",
+          "count": 4
+        },
+        {
+          "skeleton": "<CUST>: <ITEM>, <ITEM>",
+          "count": 4
+        },
+        {
+          "skeleton": "<ITEM>, matte <ITEM>",
+          "count": 3
+        },
+        {
+          "skeleton": "<CUST> avare: <ITEM>, <ITEM>, <ITEM>, <ITEM>",
+          "count": 3
+        },
+        {
+          "skeleton": "<ITEM>, and <ITEM>",
+          "count": 3
+        }
+      ]
+    },
+    "distributions": {
+      "train_seed": {
+        "total_rows": 300,
+        "total_items": 1015,
+        "payment_status": {
+          "pending": 83,
+          "unknown": 147,
+          "paid": 70
+        },
+        "item_status": {
+          "clear": 967,
+          "ambiguous": 48
+        },
+        "unit_distribution": {
+          "kg": 191,
+          "g": 233,
+          "packet": 217,
+          "None": 48,
+          "L": 49,
+          "bori": 19,
+          "peti": 33,
+          "dozen": 11,
+          "piece": 175,
+          "ml": 39
+        },
+        "non_null_customer_name": 115,
+        "non_null_notes": 92
+      },
+      "eval": {
+        "total_rows": 60,
+        "total_items": 219,
+        "payment_status": {
+          "unknown": 30,
+          "pending": 14,
+          "paid": 16
+        },
+        "item_status": {
+          "clear": 209,
+          "ambiguous": 10
+        },
+        "unit_distribution": {
+          "g": 58,
+          "peti": 3,
+          "packet": 52,
+          "None": 10,
+          "dozen": 6,
+          "piece": 31,
+          "kg": 41,
+          "ml": 6,
+          "bori": 3,
+          "L": 9
+        },
+        "non_null_customer_name": 27,
+        "non_null_notes": 15
+      }
+    }
+  }
+}

@@ -1,0 +1,70 @@
+=== TRAIN_SEED SAMPLES (10) ===
+
+[Train #1 | line 58]
+PROMPT: Mohan: 50 gm gur, 2 litre sprit, 500 gm poha, 6 piece lifeboy soap, upi payment done
+COMPLETION: {"customer_name":"Mohan","payment_status":"paid","notes":null,"items":[{"raw_term":"50 gm gur","product_name":"Jaggery","quantity":50,"unit":"g","status":"clear","resolved_via_memory":false,"memory_note":null},{"raw_term":"2 litre sprit","product_name":"Sprite","quantity":2,"unit":"L","status":"clear","resolved_via_memory":false,"memory_note":null},{"raw_term":"500 gm poha","product_name":"Poha","quantity":500,"unit":"g","status":"clear","resolved_via_memory":false,"memory_note":null},{"raw_term":"6 piece lifeboy soap","product_name":"Lifebuoy Soap","quantity":6,"unit":"piece","status":"clear","resolved_via_memory":false,"memory_note":null}]}
+
+[Train #2 | line 13]
+PROMPT: Anita: 4 bottle olive oil, 2 L thumps up, 100 g fox nuts, 50 gram hari mirch, pyaz. paid via gpay
+COMPLETION: {"customer_name":"Anita","payment_status":"paid","notes":null,"items":[{"raw_term":"4 bottle olive oil","product_name":"Olive Oil","quantity":4,"unit":"piece","status":"clear","resolved_via_memory":false,"memory_note":null},{"raw_term":"2 L thumps up","product_name":"Thums Up","quantity":2,"unit":"L","status":"clear","resolved_via_memory":false,"memory_note":null},{"raw_term":"100 g fox nuts","product_name":"Makhana","quantity":100,"unit":"g","status":"clear","resolved_via_memory":false,"memory_note":null},{"raw_term":"50 gram hari mirch","product_name":"Green Chilli","quantity":50,"unit":"g","status":"clear","resolved_via_memory":false,"memory_note":null},{"raw_term":"pyaz","product_name":"Onion","quantity":null,"unit":null,"status":"ambiguous","resolved_via_memory":false,"memory_note":null}]}
+
+[Train #3 | line 141]
+PROMPT: mukkalu kg mung dal, 4pkt oreo, eraduvare kg tamatar, 200ml harpic bottle sanje kalisi
+COMPLETION: {"customer_name":null,"payment_status":"unknown","notes":"Deliver in the evening","items":[{"raw_term":"mukkalu kg mung dal","product_name":"Moong Dal","quantity":0.75,"unit":"kg","status":"clear","resolved_via_memory":false,"memory_note":null},{"raw_term":"4pkt oreo","product_name":"Oreo","quantity":4,"unit":"packet","status":"clear","resolved_via_memory":false,"memory_note":null},{"raw_term":"eraduvare kg tamatar","product_name":"Tomato","quantity":2.5,"unit":"kg","status":"clear","resolved_via_memory":false,"memory_note":null},{"raw_term":"200ml harpic bottle","product_name":"Harpic","quantity":200,"unit":"ml","status":"clear","resolved_via_memory":false,"memory_note":null}]}
+
+[Train #4 | line 126]
+PROMPT: Prakash avare: - 10 kilo surf excel
+- 3 bottle shampoo
+- ondu biskut
+- 250 ml olive oil
+- 0.5 kilo urad
+COMPLETION: {"customer_name":"Prakash","payment_status":"unknown","notes":null,"items":[{"raw_term":"10 kilo surf excel","product_name":"Surf Excel","quantity":10,"unit":"kg","status":"clear","resolved_via_memory":false,"memory_note":null},{"raw_term":"3 bottle shampoo","product_name":"Clinic Plus Shampoo","quantity":3,"unit":"piece","status":"clear","resolved_via_memory":false,"memory_note":null},{"raw_term":"ondu biskut","product_name":"Biscuits","quantity":null,"unit":null,"status":"ambiguous","resolved_via_memory":false,"memory_note":null},{"raw_term":"250 ml olive oil","product_name":"Olive Oil","quantity":250,"unit":"ml","status":"clear","resolved_via_memory":false,"memory_note":null},{"raw_term":"0.5 kilo urad","product_name":"Urad Dal","quantity":0.5,"unit":"kg","status":"clear","resolved_via_memory":false,"memory_note":null}]}
+
+[Train #5 | line 115]
+PROMPT: Manoj: 0.5 kg ashirwaad aata, 6 packet parle-g
+COMPLETION: {"customer_name":"Manoj","payment_status":"unknown","notes":null,"items":[{"raw_term":"0.5 kg ashirwaad aata","product_name":"Aashirvaad Atta","quantity":0.5,"unit":"kg","status":"clear","resolved_via_memory":false,"memory_note":null},{"raw_term":"6 packet parle-g","product_name":"Parle-G","quantity":6,"unit":"packet","status":"clear","resolved_via_memory":false,"memory_note":null}]}
+
+[Train #6 | line 72]
+PROMPT: Priya avare: ardha kg jeera, mukkalu kg peanuts, 2 packet ashirwaad aata, eradu piece marie biscuit gpay madidini beligge kalisi
+COMPLETION: {"customer_name":"Priya","payment_status":"paid","notes":"Deliver in the morning","items":[{"raw_term":"ardha kg jeera","product_name":"Cumin Seeds","quantity":0.5,"unit":"kg","status":"clear","resolved_via_memory":false,"memory_note":null},{"raw_term":"mukkalu kg peanuts","product_name":"Peanuts","quantity":0.75,"unit":"kg","status":"clear","resolved_via_memory":false,"memory_note":null},{"raw_term":"2 packet ashirwaad aata","product_name":"Aashirvaad Atta","quantity":2,"unit":"packet","status":"clear","resolved_via_memory":false,"memory_note":null},{"raw_term":"eradu piece marie biscuit","product_name":"Marie Gold","quantity":2,"unit":"piece","status":"clear","resolved_via_memory":false,"memory_note":null}]}
+
+[Train #7 | line 53]
+PROMPT: Meena ji: 4 packet yippee noodles, 2 ltr full cream milk, aur 4 piece oreo
+COMPLETION: {"customer_name":"Meena","payment_status":"unknown","notes":null,"items":[{"raw_term":"4 packet yippee noodles","product_name":"Yippee Noodles","quantity":4,"unit":"packet","status":"clear","resolved_via_memory":false,"memory_note":null},{"raw_term":"2 ltr full cream milk","product_name":"Amul Gold Milk","quantity":2,"unit":"L","status":"clear","resolved_via_memory":false,"memory_note":null},{"raw_term":"4 piece oreo","product_name":"Oreo","quantity":4,"unit":"piece","status":"clear","resolved_via_memory":false,"memory_note":null}]}
+
+[Train #8 | line 280]
+PROMPT: 2 packet pav bhaji masala, 250 ml desi ghee, keep packed
+COMPLETION: {"customer_name":null,"payment_status":"unknown","notes":"Keep packed for pickup","items":[{"raw_term":"2 packet pav bhaji masala","product_name":"Everest Pav Bhaji Masala","quantity":2,"unit":"packet","status":"clear","resolved_via_memory":false,"memory_note":null},{"raw_term":"250 ml desi ghee","product_name":"Cow Ghee","quantity":250,"unit":"ml","status":"clear","resolved_via_memory":false,"memory_note":null}]}
+
+[Train #9 | line 45]
+PROMPT: 4pkt bay leaf, 100gram colgate sanje kalisi
+COMPLETION: {"customer_name":null,"payment_status":"unknown","notes":"Deliver in the evening","items":[{"raw_term":"4pkt bay leaf","product_name":"Bay Leaf","quantity":4,"unit":"packet","status":"clear","resolved_via_memory":false,"memory_note":null},{"raw_term":"100gram colgate","product_name":"Colgate Toothpaste","quantity":100,"unit":"g","status":"clear","resolved_via_memory":false,"memory_note":null}]}
+
+[Train #10 | line 217]
+PROMPT: 10 kilo moong dal, 200 ml olive oil, 1 packet bru, lal masoor send by morning
+COMPLETION: {"customer_name":null,"payment_status":"unknown","notes":"Deliver in the morning","items":[{"raw_term":"10 kilo moong dal","product_name":"Moong Dal","quantity":10,"unit":"kg","status":"clear","resolved_via_memory":false,"memory_note":null},{"raw_term":"200 ml olive oil","product_name":"Olive Oil","quantity":200,"unit":"ml","status":"clear","resolved_via_memory":false,"memory_note":null},{"raw_term":"1 packet bru","product_name":"Bru Coffee","quantity":1,"unit":"packet","status":"clear","resolved_via_memory":false,"memory_note":null},{"raw_term":"lal masoor","product_name":"Masoor Dal","quantity":null,"unit":null,"status":"ambiguous","resolved_via_memory":false,"memory_note":null}]}
+
+
+=== EVAL SAMPLES (5) ===
+
+[Eval #1 | line 3]
+PROMPT: 500 g mustard seeds, ondu darjan rin saboon, naalku jar horlics, onduvare kg surf excel, matte 2 pcs brown bread, gpay madidini sanje kalisi
+COMPLETION: {"customer_name":null,"payment_status":"paid","notes":"Deliver in the evening","items":[{"raw_term":"500 g mustard seeds","product_name":"Mustard Seeds","quantity":500,"unit":"g","status":"clear","resolved_via_memory":false,"memory_note":null},{"raw_term":"ondu darjan rin saboon","product_name":"Rin Bar","quantity":1,"unit":"dozen","status":"clear","resolved_via_memory":false,"memory_note":null},{"raw_term":"naalku jar horlics","product_name":"Horlicks","quantity":4,"unit":"piece","status":"clear","resolved_via_memory":false,"memory_note":null},{"raw_term":"onduvare kg surf excel","product_name":"Surf Excel","quantity":1.5,"unit":"kg","status":"clear","resolved_via_memory":false,"memory_note":null},{"raw_term":"2 pcs brown bread","product_name":"Bread","quantity":2,"unit":"piece","status":"clear","resolved_via_memory":false,"memory_note":null}]}
+
+[Eval #2 | line 2]
+PROMPT: 100 gm sarson dana, 250 gram tuvar dal, 4 peti maaza, 50 gram bornvita credit pe rakhna
+COMPLETION: {"customer_name":null,"payment_status":"pending","notes":null,"items":[{"raw_term":"100 gm sarson dana","product_name":"Mustard Seeds","quantity":100,"unit":"g","status":"clear","resolved_via_memory":false,"memory_note":null},{"raw_term":"250 gram tuvar dal","product_name":"Toor Dal","quantity":250,"unit":"g","status":"clear","resolved_via_memory":false,"memory_note":null},{"raw_term":"4 peti maaza","product_name":"Maaza","quantity":4,"unit":"peti","status":"clear","resolved_via_memory":false,"memory_note":null},{"raw_term":"50 gram bornvita","product_name":"Bournvita","quantity":50,"unit":"g","status":"clear","resolved_via_memory":false,"memory_note":null}]}
+
+[Eval #3 | line 6]
+PROMPT: - 1 piece bourbon biscuit
+- 1 packet paneer
+- 3 kilo lahsun
+COMPLETION: {"customer_name":null,"payment_status":"unknown","notes":null,"items":[{"raw_term":"1 piece bourbon biscuit","product_name":"Bourbon","quantity":1,"unit":"piece","status":"clear","resolved_via_memory":false,"memory_note":null},{"raw_term":"1 packet paneer","product_name":"Paneer","quantity":1,"unit":"packet","status":"clear","resolved_via_memory":false,"memory_note":null},{"raw_term":"3 kilo lahsun","product_name":"Garlic","quantity":3,"unit":"kg","status":"clear","resolved_via_memory":false,"memory_note":null}]}
+
+[Eval #4 | line 14]
+PROMPT: Lakshmi bhai - 4 pcs parle-g, 4 packet dahi, 250 gm jaggery, 500 gm kali dal, 4 packet elaichi. udhar h
+COMPLETION: {"customer_name":"Lakshmi","payment_status":"pending","notes":null,"items":[{"raw_term":"4 pcs parle-g","product_name":"Parle-G","quantity":4,"unit":"piece","status":"clear","resolved_via_memory":false,"memory_note":null},{"raw_term":"4 packet dahi","product_name":"Curd","quantity":4,"unit":"packet","status":"clear","resolved_via_memory":false,"memory_note":null},{"raw_term":"250 gm jaggery","product_name":"Jaggery","quantity":250,"unit":"g","status":"clear","resolved_via_memory":false,"memory_note":null},{"raw_term":"500 gm kali dal","product_name":"Urad Dal","quantity":500,"unit":"g","status":"clear","resolved_via_memory":false,"memory_note":null},{"raw_term":"4 packet elaichi","product_name":"Cardamom","quantity":4,"unit":"packet","status":"clear","resolved_via_memory":false,"memory_note":null}]}
+
+[Eval #5 | line 15]
+PROMPT: Anita: aidu L amul desi ghee, eraduvare kg chana besan, matte 1.5 kg amul paneer gpay madidini
+COMPLETION: {"customer_name":"Anita","payment_status":"paid","notes":null,"items":[{"raw_term":"aidu L amul desi ghee","product_name":"Amul Ghee","quantity":5,"unit":"L","status":"clear","resolved_via_memory":false,"memory_note":null},{"raw_term":"eraduvare kg chana besan","product_name":"Besan","quantity":2.5,"unit":"kg","status":"clear","resolved_via_memory":false,"memory_note":null},{"raw_term":"1.5 kg amul paneer","product_name":"Paneer","quantity":1.5,"unit":"kg","status":"clear","resolved_via_memory":false,"memory_note":null}]}
