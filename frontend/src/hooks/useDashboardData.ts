@@ -9,6 +9,7 @@ export function useDashboardData(refreshKey: number) {
   const [aliases, setAliases] = useState<ProductAlias[] | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [retryTick, setRetryTick] = useState(0);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -40,14 +41,21 @@ export function useDashboardData(refreshKey: number) {
               : "Could not load aliases.",
           );
         }
-        setError(errors.length > 0 ? errors.join(" ") : null);
+        const uniqueErrors = Array.from(new Set(errors));
+        setError(uniqueErrors.length > 0 ? uniqueErrors.join(" ") : null);
       })
       .finally(() => {
         if (!controller.signal.aborted) setIsLoading(false);
       });
 
     return () => controller.abort();
-  }, [refreshKey]);
+  }, [refreshKey, retryTick]);
 
-  return { insights, aliases, isLoading, error };
+  return {
+    insights,
+    aliases,
+    isLoading,
+    error,
+    retry: () => setRetryTick((t) => t + 1),
+  };
 }

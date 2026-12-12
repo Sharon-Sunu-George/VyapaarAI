@@ -4,6 +4,9 @@ export type ItemStatus = "clear" | "ambiguous";
 export type ItemConfidence = "confirmed" | "ambiguous";
 export type OrderSourceType = "text" | "image";
 
+export type WorkspaceTab = "new-order" | "orders" | "memory";
+export type LedgerFilter = "all" | "pending" | "paid";
+
 export interface ExtractedOrderItem {
   raw_term: string;
   product_name: string;
@@ -84,8 +87,6 @@ export interface OrderResponse {
   source_type: OrderSourceType;
   payment_status: PaymentStatus;
   notes: string | null;
-  total_amount: number;
-  item_count: number;
   created_at: string;
   items: OrderItem[];
 }

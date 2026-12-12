@@ -148,6 +148,14 @@ export function useOrderWorkflow(onConfirmed: () => void) {
     }));
   }
 
+  function discard() {
+    setRawInput("");
+    setExtractedText(null);
+    setSourceType(null);
+    setReview(emptyReview);
+    setError(null);
+  }
+
   async function confirmOrder() {
     if (!sourceType || !rawInput.trim()) {
       setError("Extract an order before confirming it.");
@@ -209,6 +217,7 @@ export function useOrderWorkflow(onConfirmed: () => void) {
     updateItem,
     addItem,
     deleteItem,
+    discard,
     confirmOrder,
   };
 }

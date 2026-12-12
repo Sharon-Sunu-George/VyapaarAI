@@ -2,16 +2,22 @@ import type { Metadata, Viewport } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "VyapaarAI — Kirana Order & Ledger Assistant",
+  title: "VyapaarAI — Kirana order book",
   description:
-    "Convert informal WhatsApp orders and handwritten bills into verified shop records.",
+    "Turn informal WhatsApp orders and handwritten bills into verified shop records.",
+  applicationName: "VyapaarAI",
+  appleWebApp: {
+    capable: true,
+    title: "VyapaarAI",
+    statusBarStyle: "default",
+  },
 };
 
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
+  themeColor: "#f7f8f5",
 };
-
 
 export default function RootLayout({
   children,
@@ -23,7 +29,6 @@ export default function RootLayout({
       <body className="min-h-screen bg-background text-foreground antialiased">
         {children}
       </body>
-
     </html>
   );
 }

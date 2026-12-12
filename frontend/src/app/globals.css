@@ -1,28 +1,27 @@
-@import url('https://fonts.googleapis.com/css2?family=Figtree:wght@500;600;700&family=JetBrains+Mono:wght@400;500&family=Noto+Sans:wght@400;500;600&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Noto+Sans:wght@400;500;600;700&family=Noto+Sans+Kannada:wght@400;500;600;700&display=swap');
 
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
 :root {
-  --font-figtree: 'Figtree', system-ui, sans-serif;
-  --font-noto-sans: 'Noto Sans', system-ui, sans-serif;
-  --font-jetbrains-mono: 'JetBrains Mono', monospace;
-  --color-background: #F8FAFC;
-  --color-card: #FFFFFF;
-  --color-muted: #F1F5F9;
-  --color-foreground: #0F172A;
-  --color-muted-foreground: #475569;
-  --color-border: #CBD5E1;
-  --color-primary: #1E3A5F;
-  --color-primary-hover: #162C49;
-  --color-success: #15803D;
-  --color-success-bg: #DCFCE7;
-  --color-warning: #B45309;
-  --color-warning-bg: #FEF3C7;
-  --color-memory: #0F766E;
-  --color-memory-bg: #CCFBF1;
-  --color-destructive: #DC2626;
+  --font-noto-sans: 'Noto Sans', 'Noto Sans Kannada', 'Nirmala UI',
+    system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --color-background: #f7f8f5;
+  --color-card: #ffffff;
+  --color-muted: #f1f3ee;
+  --color-foreground: #202923;
+  --color-muted-foreground: #747d76;
+  --color-border: #e7ebe6;
+  --color-primary: #176b45;
+  --color-primary-hover: #105638;
+  --color-success: #15803d;
+  --color-success-bg: #dcfce7;
+  --color-warning: #b45309;
+  --color-warning-bg: #fef3c7;
+  --color-memory: #176b45;
+  --color-memory-bg: #e6f4ed;
+  --color-destructive: #dc2626;
 }
 
 @layer base {
@@ -30,20 +29,71 @@
     background-color: var(--color-background);
     color: var(--color-foreground);
     -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    -webkit-text-size-adjust: 100%;
   }
 
   body {
-    font-family: var(--font-noto-sans), system-ui, sans-serif;
+    font-family: var(--font-noto-sans);
     background-color: var(--color-background);
     color: var(--color-foreground);
+    overflow-x: hidden;
   }
 
-  h1, h2, h3, h4 {
-    font-family: var(--font-figtree), system-ui, sans-serif;
+  h1,
+  h2,
+  h3,
+  h4,
+  h5,
+  h6 {
+    font-family: var(--font-noto-sans);
+    letter-spacing: -0.011em;
+  }
+
+  input,
+  textarea,
+  select,
+  button {
+    font: inherit;
+  }
+
+  textarea {
+    resize: vertical;
+  }
+
+  ::selection {
+    background-color: #cfe7db;
+    color: #0d3a25;
   }
 }
 
-.tabular-nums {
-  font-variant-numeric: tabular-nums;
+@layer utilities {
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
+  }
+
+  .text-pretty {
+    text-wrap: pretty;
+  }
+
+  .text-balance {
+    text-wrap: balance;
+  }
+
+  .safe-bottom {
+    padding-bottom: env(safe-area-inset-bottom);
+  }
 }
 
+@keyframes vyapaar-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.animate-fade-in {
+  animation: vyapaar-fade-in 150ms ease-out;
+}

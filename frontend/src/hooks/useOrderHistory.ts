@@ -8,6 +8,7 @@ export function useOrderHistory(search: string, refreshKey: number) {
   const [orders, setOrders] = useState<OrderResponse[] | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [retryTick, setRetryTick] = useState(0);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -35,7 +36,12 @@ export function useOrderHistory(search: string, refreshKey: number) {
       window.clearTimeout(timeout);
       controller.abort();
     };
-  }, [search, refreshKey]);
+  }, [search, refreshKey, retryTick]);
 
-  return { orders, isLoading, error };
+  return {
+    orders,
+    isLoading,
+    error,
+    retry: () => setRetryTick((tick) => tick + 1),
+  };
 }

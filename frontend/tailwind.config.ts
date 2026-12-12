@@ -30,12 +30,14 @@ const config: Config = {
         destructive: "var(--color-destructive)",
       },
       fontFamily: {
-        heading: ["var(--font-figtree)", "system-ui", "sans-serif"],
+        heading: ["var(--font-noto-sans)", "system-ui", "sans-serif"],
         sans: ["var(--font-noto-sans)", "system-ui", "sans-serif"],
-        mono: ["var(--font-jetbrains-mono)", "monospace"],
+        mono: ["var(--font-noto-sans)", "system-ui", "sans-serif"],
+      },
+      boxShadow: {
+        panel: "0 1px 2px rgba(24, 39, 30, 0.04)",
       },
     },
-
   },
   plugins: [],
 };

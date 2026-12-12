@@ -1,36 +1,56 @@
 "use client";
 
-import { useEffect, useState, type DragEvent, type FormEvent } from "react";
+import { useEffect, useRef, useState, type DragEvent, type FormEvent } from "react";
 import {
   AlertTriangle,
+  ArrowRight,
+  BookMarked,
   Camera,
   CheckCircle2,
+  ChevronDown,
+  ClipboardList,
+  Clock,
   FileText,
-  Image as ImageIcon,
+  Languages,
   Loader2,
+  PencilLine,
   Plus,
-  Sparkles,
+  ScanText,
   Trash2,
-  Upload,
   X,
 } from "lucide-react";
+import { ActivityStrip } from "@/components/ActivityStrip";
+import { ConfirmDialog } from "@/components/ConfirmDialog";
+import { PageHeader } from "@/components/PageHeader";
 import { useOrderWorkflow } from "@/hooks/useOrderWorkflow";
+import { cn } from "@/lib/format";
+import type {
+  EditableReviewItem,
+  LedgerFilter,
+  OrderSourceType,
+  WorkspaceTab,
+} from "@/types/vyapaar";
 
 interface OrderWorkflowProps {
+  refreshKey: number;
+  onNavigate: (tab: WorkspaceTab, filter?: LedgerFilter) => void;
   onConfirmed: () => void;
 }
 
 const SAMPLE_ORDERS = [
   {
     label: "Hinglish Udhaar",
+    icon: FileText,
     text: "Ramesh: 2kg aashirvaad atta, 1 amul milk blue, 500g sugar - udhaar pe rakhna, sham ko bhejna",
   },
   {
     label: "Kannada Mix",
+    icon: Languages,
     text: "Vikram avare: eradu pkt grm masala, 500ml parachute oil, onduvare kg surf excel, gpay madidini",
   },
   {
     label: "Ambiguous List",
+    icon: AlertTriangle,
     text: "Sunita: one pyaz, biskoot, 2 peti water bottle, 250g lal masoor",
   },
 ];
@@ -47,13 +67,30 @@ const KIRANA_UNITS = [
   "peti",
 ];
 
-export function OrderWorkflow({ onConfirmed }: OrderWorkflowProps) {
-  const workflow = useOrderWorkflow(onConfirmed);
-  const [captureTab, setCaptureTab] = useState<"text" | "image">("text");
+type ItemPatch = Partial<
+  Pick<EditableReviewItem, "product_name" | "quantity" | "unit">
+>;
+
+export function OrderWorkflow({
+  refreshKey,
+  onNavigate,
+  onConfirmed,
+}: OrderWorkflowProps) {
+  const [captureMode, setCaptureMode] = useState<"text" | "image">("text");
   const [textInput, setTextInput] = useState("");
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [isDragging, setIsDragging] = useState(false);
+  const [fileError, setFileError] = useState<string | null>(null);
+  const [confirmDiscardOpen, setConfirmDiscardOpen] = useState(false);
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
+
+  const workflow = useOrderWorkflow(() => {
+    setTextInput("");
+    setSelectedFile(null);
+    setFileError(null);
+    onConfirmed();
+  });
 
   useEffect(() => {
     if (!selectedFile) {
@@ -65,6 +102,9 @@ export function OrderWorkflow({ onConfirmed }: OrderWorkflowProps) {
     return () => URL.revokeObjectURL(url);
   }, [selectedFile]);
 
+  const isReviewing = Boolean(workflow.sourceType);
+  const currentError = workflow.error ?? fileError;
+
   function submitText(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     void workflow.extractText(textInput);
@@ -75,363 +115,478 @@ export function OrderWorkflow({ onConfirmed }: OrderWorkflowProps) {
     void workflow.extractImage(selectedFile);
   }
 
+  function applySample(text: string) {
+    setTextInput(text);
+    window.requestAnimationFrame(() => {
+      textareaRef.current?.focus();
+      textareaRef.current?.setSelectionRange(text.length, text.length);
+    });
+  }
+
   function handleDrop(event: DragEvent<HTMLLabelElement>) {
     event.preventDefault();
     setIsDragging(false);
     const file = event.dataTransfer.files?.[0];
-    if (file && file.type.startsWith("image/")) {
-      setSelectedFile(file);
+    if (!file) return;
+    if (!file.type.startsWith("image/")) {
+      setFileError("Please choose an image file of the bill.");
+      return;
     }
+    setFileError(null);
+    setSelectedFile(file);
   }
 
   function discardDraft() {
-    workflow.setRawInput("");
-    window.location.reload();
+    setConfirmDiscardOpen(false);
+    workflow.discard();
+    setTextInput("");
+    setSelectedFile(null);
+    setFileError(null);
   }
 
+  return (
+    <section aria-labelledby="new-order-title" className="space-y-5">
+      {isReviewing ? (
+        <PageHeader
+          id="new-order-title"
+          title="Review Order"
+          description="Check what VyapaarAI read against the original order, then confirm to save it."
+          action={
+            <button
+              type="button"
+              onClick={() => setConfirmDiscardOpen(true)}
+              className="inline-flex h-11 items-center gap-1.5 rounded-lg px-2.5 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+            >
+              <X className="h-4 w-4" aria-hidden="true" />
+              Discard draft
+            </button>
+          }
+        />
+      ) : (
+        <PageHeader
+          id="new-order-title"
+          title="New Order"
+          description="Enter a customer order or upload a handwritten bill."
+        />
+      )}
+
+      {!isReviewing ? (
+        <>
+          <ActivityStrip refreshKey={refreshKey} onNavigate={onNavigate} />
+
+          <div className="rounded-xl border border-border bg-card">
+            <div className="flex flex-col gap-3 border-b border-border p-4 sm:flex-row sm:items-center sm:justify-between sm:px-5">
+              <div className="flex items-start gap-3">
+                <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-muted text-primary">
+                  <ClipboardList className="h-[18px] w-[18px]" aria-hidden="true" />
+                </span>
+                <div>
+                  <h2 className="text-base font-semibold text-foreground">
+                    Take a new order
+                  </h2>
+                  <p className="mt-0.5 text-xs text-muted-foreground">
+                    Paste a WhatsApp message or use a bill photo.
+                  </p>
+                </div>
+              </div>
+
+              <div
+                role="group"
+                aria-label="Order input method"
+                className="inline-flex w-full rounded-lg border border-border bg-muted/70 p-1 sm:w-auto"
+              >
+                <button
+                  type="button"
+                  aria-pressed={captureMode === "text"}
+                  onClick={() => setCaptureMode("text")}
+                  className={cn(
+                    "inline-flex h-11 flex-1 items-center justify-center gap-1.5 rounded-md px-3 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary sm:h-10 sm:flex-none",
+                    captureMode === "text"
+                      ? "bg-card text-foreground shadow-sm"
+                      : "text-muted-foreground hover:text-foreground",
+                  )}
+                >
+                  <FileText className="h-3.5 w-3.5" aria-hidden="true" />
+                  Paste / Type Order
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={captureMode === "image"}
+                  onClick={() => setCaptureMode("image")}
+                  className={cn(
+                    "inline-flex h-11 flex-1 items-center justify-center gap-1.5 rounded-md px-3 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary sm:h-10 sm:flex-none",
+                    captureMode === "image"
+                      ? "bg-card text-foreground shadow-sm"
+                      : "text-muted-foreground hover:text-foreground",
+                  )}
+                >
+                  <Camera className="h-3.5 w-3.5" aria-hidden="true" />
+                  Upload Bill Photo
+                </button>
+              </div>
+            </div>
+
+            <div className="p-4 sm:p-5">
+              {captureMode === "text" ? (
+                <form
+                  onSubmit={submitText}
+                  className="space-y-4"
+                  aria-busy={workflow.isExtracting}
+                >
+                  <div>
+                    <label
+                      htmlFor="order-text"
+                      className="mb-1.5 block text-[13px] font-medium text-foreground"
+                    >
+                      Order message
+                    </label>
+                    <textarea
+                      ref={textareaRef}
+                      id="order-text"
+                      rows={4}
+                      value={textInput}
+                      onChange={(event) => setTextInput(event.target.value)}
+                      placeholder="e.g., Ramesh 2kg aashirvaad atta, 1 amul milk blue, 500g sugar - udhaar"
+                      required
+                      className="min-h-[136px] w-full rounded-lg border border-border bg-background/40 px-3.5 py-3 text-[16px] leading-relaxed text-foreground placeholder:text-muted-foreground/70 transition-colors focus:border-primary focus:bg-card focus:outline-none focus:ring-2 focus:ring-primary/15"
+                    />
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-xs font-medium text-muted-foreground">
+                      Try an example
+                    </span>
+                    {SAMPLE_ORDERS.map((sample) => {
+                      const SampleIcon = sample.icon;
+                      return (
+                        <button
+                          key={sample.label}
+                          type="button"
+                          onClick={() => applySample(sample.text)}
+                          className="inline-flex min-h-[44px] items-center gap-1.5 rounded-md border border-border bg-card px-3 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary sm:min-h-[32px]"
+                        >
+                          <SampleIcon
+                            className="h-3.5 w-3.5"
+                            aria-hidden="true"
+                          />
+                          {sample.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  <div className="flex flex-col gap-3 border-t border-border pt-4 sm:flex-row sm:items-center sm:justify-between">
+                    <p className="text-xs leading-relaxed text-muted-foreground">
+                      Supports English, Hinglish and Kannada transliterations.
+                    </p>
+                    <button
+                      type="submit"
+                      disabled={workflow.isExtracting}
+                      className="inline-flex h-11 items-center justify-center gap-2 rounded-lg bg-primary px-5 text-sm font-semibold text-white transition-colors hover:bg-primary-hover disabled:cursor-not-allowed disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
+                    >
+                      {workflow.isExtracting ? (
+                        <>
+                          <Loader2
+                            className="h-4 w-4 animate-spin"
+                            aria-hidden="true"
+                          />
+                          Reading order…
+                        </>
+                      ) : (
+                        <>
+                          Extract Order
+                          <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                        </>
+                      )}
+                    </button>
+                  </div>
+                </form>
+              ) : (
+                <form
+                  onSubmit={submitImage}
+                  className="space-y-4"
+                  aria-busy={workflow.isExtracting}
+                >
+                  <label
+                    htmlFor="order-image"
+                    onDragOver={(event) => {
+                      event.preventDefault();
+                      setIsDragging(true);
+                    }}
+                    onDragLeave={() => setIsDragging(false)}
+                    onDrop={handleDrop}
+                    className={cn(
+                      "flex min-h-[132px] cursor-pointer flex-col items-center justify-center rounded-lg border border-dashed p-5 text-center transition-colors focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/15",
+                      isDragging
+                        ? "border-primary bg-primary/5"
+                        : "border-border bg-background/40 hover:border-primary/40 hover:bg-muted/50",
+                    )}
+                  >
+                    <input
+                      id="order-image"
+                      name="file"
+                      type="file"
+                      accept="image/*"
+                      className="sr-only"
+                      onChange={(event) => {
+                        setFileError(null);
+                        setSelectedFile(event.target.files?.[0] ?? null);
+                      }}
+                    />
+                    {previewUrl ? (
+                      <div className="flex w-full items-center gap-3 text-left">
+                        <img
+                          src={previewUrl}
+                          alt="Selected bill preview"
+                          className="h-16 w-16 shrink-0 rounded-lg border border-border object-cover"
+                        />
+                        <div className="min-w-0">
+                          <p className="truncate text-sm font-medium text-foreground">
+                            {selectedFile?.name}
+                          </p>
+                          <p className="mt-0.5 text-xs text-muted-foreground">
+                            Tap to choose a different photo
+                          </p>
+                        </div>
+                      </div>
+                    ) : (
+                      <>
+                        <span className="mb-2 grid h-10 w-10 place-items-center rounded-lg border border-border bg-card text-muted-foreground">
+                          <Camera className="h-5 w-5" aria-hidden="true" />
+                        </span>
+                        <p className="text-sm font-medium text-foreground">
+                          Take or choose a bill photo
+                        </p>
+                        <p className="mt-0.5 text-xs text-muted-foreground">
+                          JPG, PNG or WebP
+                        </p>
+                      </>
+                    )}
+                  </label>
+
+                  <div className="flex flex-col gap-3 border-t border-border pt-4 sm:flex-row sm:items-center sm:justify-between">
+                    <p className="text-xs leading-relaxed text-muted-foreground">
+                      You can correct anything before saving.
+                    </p>
+                    <button
+                      type="submit"
+                      disabled={workflow.isExtracting || !selectedFile}
+                      className="inline-flex h-11 items-center justify-center gap-2 rounded-lg bg-primary px-5 text-sm font-semibold text-white transition-colors hover:bg-primary-hover disabled:cursor-not-allowed disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
+                    >
+                      {workflow.isExtracting ? (
+                        <>
+                          <Loader2
+                            className="h-4 w-4 animate-spin"
+                            aria-hidden="true"
+                          />
+                          Reading bill…
+                        </>
+                      ) : (
+                        <>
+                          <ScanText className="h-4 w-4" aria-hidden="true" />
+                          Extract from Photo
+                        </>
+                      )}
+                    </button>
+                  </div>
+                </form>
+              )}
+
+              {currentError ? (
+                <ErrorNote message={currentError} className="mt-4" />
+              ) : null}
+            </div>
+          </div>
+        </>
+      ) : (
+        <ReviewWorkspace
+          workflow={workflow}
+          previewUrl={previewUrl}
+          imageName={selectedFile?.name ?? null}
+        />
+      )}
+
+      <ConfirmDialog
+        open={confirmDiscardOpen}
+        title="Discard this draft?"
+        description="The extracted items and your corrections will be cleared without saving to the ledger."
+        confirmLabel="Discard draft"
+        onConfirm={discardDraft}
+        onCancel={() => setConfirmDiscardOpen(false)}
+      />
+    </section>
+  );
+}
+
+interface ReviewWorkspaceProps {
+  workflow: ReturnType<typeof useOrderWorkflow>;
+  previewUrl: string | null;
+  imageName: string | null;
+}
+
+function ReviewWorkspace({
+  workflow,
+  previewUrl,
+  imageName,
+}: ReviewWorkspaceProps) {
+  const sourceType = workflow.sourceType as OrderSourceType;
+  const sourceLabel =
+    sourceType === "image" ? "Bill photo" : "WhatsApp text";
   const ambiguousCount = workflow.review.items.filter(
     (item) => item.status === "ambiguous" || item.quantity === null,
   ).length;
+  const itemCount = workflow.review.items.length;
+
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    void workflow.confirmOrder();
+  }
 
   return (
-    <section aria-labelledby="order-entry-heading" className="space-y-6">
-      {/* Unified Capture Card */}
-      <div className="rounded-xl border border-border bg-card p-4 md:p-6">
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <h2
-              id="order-entry-heading"
-              className="font-heading text-lg font-semibold text-foreground"
-            >
-              Capture New Order
-            </h2>
-            <p className="text-sm text-muted-foreground">
-              Paste WhatsApp text or upload a handwritten bill for AI extraction.
-            </p>
+    <div className="space-y-4 pb-24 lg:pb-0">
+      <div className="grid gap-5 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:items-start">
+        <aside className="hidden lg:sticky lg:top-20 lg:block lg:self-start">
+          <div className="overflow-hidden rounded-xl border border-border bg-card">
+            <SourceHeader sourceType={sourceType} sourceLabel={sourceLabel} />
+            <div className="p-4">
+              <SourceContent
+                sourceType={sourceType}
+                rawInput={workflow.rawInput}
+                extractedText={workflow.extractedText}
+                previewUrl={previewUrl}
+                imageName={imageName}
+              />
+            </div>
           </div>
+        </aside>
 
-          <div
-            role="tablist"
-            aria-label="Order input method"
-            className="inline-flex rounded-lg border border-border bg-muted p-1"
+        <div className="min-w-0 space-y-4">
+          <details
+            open
+            className="group overflow-hidden rounded-xl border border-border bg-card lg:hidden"
           >
-            <button
-              type="button"
-              role="tab"
-              aria-selected={captureTab === "text"}
-              onClick={() => setCaptureTab("text")}
-              className={`inline-flex min-h-[44px] items-center gap-2 rounded-md px-3.5 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
-                captureTab === "text"
-                  ? "bg-card text-foreground shadow-sm"
-                  : "text-muted-foreground hover:text-foreground"
-              }`}
-            >
-              <FileText className="h-4 w-4" aria-hidden="true" />
-              Paste / Type Order
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={captureTab === "image"}
-              onClick={() => setCaptureTab("image")}
-              className={`inline-flex min-h-[44px] items-center gap-2 rounded-md px-3.5 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
-                captureTab === "image"
-                  ? "bg-card text-foreground shadow-sm"
-                  : "text-muted-foreground hover:text-foreground"
-              }`}
-            >
-              <Camera className="h-4 w-4" aria-hidden="true" />
-              Upload Bill Photo
-            </button>
-          </div>
-        </div>
-
-        {captureTab === "text" ? (
-          <form onSubmit={submitText} className="mt-4 space-y-3">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="text-xs font-medium text-muted-foreground">
-                Try a sample:
-              </span>
-              {SAMPLE_ORDERS.map((sample) => (
-                <button
-                  key={sample.label}
-                  type="button"
-                  onClick={() => {
-                    setTextInput(sample.text);
-                    void workflow.extractText(sample.text);
-                  }}
-                  className="inline-flex min-h-[36px] items-center gap-1.5 rounded-full border border-border bg-muted px-3 py-1 text-xs font-medium text-foreground transition-colors hover:border-primary hover:bg-card focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-                >
-                  <Sparkles className="h-3 w-3 text-primary" aria-hidden="true" />
-                  {sample.label}
-                </button>
-              ))}
-            </div>
-
-            <div>
-              <label htmlFor="order-text" className="sr-only">
-                Order text
-              </label>
-              <textarea
-                id="order-text"
-                rows={3}
-                value={textInput}
-                onChange={(event) => setTextInput(event.target.value)}
-                placeholder="e.g., Ramesh: 2kg aashirvaad atta, 1 amul milk blue, 500g sugar - udhaar"
-                required
-                className="w-full rounded-lg border border-border bg-background px-3.5 py-2.5 text-[16px] text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-              />
-            </div>
-
-            <div className="flex justify-end">
-              <button
-                type="submit"
-                disabled={workflow.isExtracting}
-                className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-lg bg-primary px-5 text-sm font-semibold text-white transition-colors hover:bg-primary-hover disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
-              >
-                {workflow.isExtracting ? (
-                  <>
-                    <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-                    Structuring items…
-                  </>
+            <summary className="flex cursor-pointer list-none items-center justify-between gap-2 px-4 py-3 [&::-webkit-details-marker]:hidden">
+              <span className="inline-flex items-center gap-2 text-sm font-semibold text-foreground">
+                {sourceType === "image" ? (
+                  <Camera className="h-4 w-4" aria-hidden="true" />
                 ) : (
-                  "Extract Order"
+                  <FileText className="h-4 w-4" aria-hidden="true" />
                 )}
-              </button>
-            </div>
-          </form>
-        ) : (
-          <form onSubmit={submitImage} className="mt-4 space-y-4">
-            <label
-              htmlFor="order-image"
-              onDragOver={(e) => {
-                e.preventDefault();
-                setIsDragging(true);
-              }}
-              onDragLeave={() => setIsDragging(false)}
-              onDrop={handleDrop}
-              className={`flex min-h-[140px] cursor-pointer flex-col items-center justify-center rounded-xl border-2 border-dashed p-6 text-center transition-colors ${
-                isDragging
-                  ? "border-primary bg-muted"
-                  : "border-border bg-background hover:border-primary/60"
-              }`}
-            >
-              <input
-                id="order-image"
-                name="file"
-                type="file"
-                accept="image/*"
-                capture="environment"
-                className="sr-only"
-                onChange={(event) => {
-                  const file = event.target.files?.[0] ?? null;
-                  setSelectedFile(file);
-                }}
+                Original order
+              </span>
+              <span className="inline-flex items-center gap-2 text-[11px] font-medium text-muted-foreground">
+                {sourceLabel}
+                <ChevronDown
+                  className="h-4 w-4 transition-transform group-open:rotate-180"
+                  aria-hidden="true"
+                />
+              </span>
+            </summary>
+            <div className="border-t border-border p-4">
+              <SourceContent
+                sourceType={sourceType}
+                rawInput={workflow.rawInput}
+                extractedText={workflow.extractedText}
+                previewUrl={previewUrl}
+                imageName={imageName}
               />
-              {previewUrl ? (
-                <div className="flex flex-col items-center gap-3 sm:flex-row">
-                  <img
-                    src={previewUrl}
-                    alt="Selected bill preview"
-                    className="h-24 w-24 rounded-lg border border-border object-cover"
+            </div>
+          </details>
+
+          <form
+            id="review-order-form"
+            onSubmit={submit}
+            className="overflow-hidden rounded-xl border border-border bg-card"
+          >
+            <div className="space-y-4 p-4 sm:p-5">
+              <div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_15rem]">
+                <div>
+                  <label
+                    htmlFor="customer-name"
+                    className="mb-1.5 block text-[13px] font-medium text-foreground"
+                  >
+                    Customer name
+                  </label>
+                  <input
+                    id="customer-name"
+                    value={workflow.review.customerName}
+                    onChange={(event) =>
+                      workflow.updateReview("customerName", event.target.value)
+                    }
+                    placeholder="e.g., Ramesh"
+                    required
+                    autoComplete="off"
+                    className="h-11 w-full rounded-lg border border-border bg-background/40 px-3 text-[16px] text-foreground placeholder:text-muted-foreground/70 transition-colors focus:border-primary focus:bg-card focus:outline-none focus:ring-2 focus:ring-primary/15"
                   />
-                  <div className="text-left">
-                    <p className="text-sm font-medium text-foreground">
-                      {selectedFile?.name}
-                    </p>
-                    <p className="text-xs text-muted-foreground">
-                      Click or drop another photo to replace
-                    </p>
+                </div>
+
+                <div>
+                  <span className="mb-1.5 block text-[13px] font-medium text-foreground">
+                    Payment
+                  </span>
+                  <div
+                    role="group"
+                    aria-label="Payment status"
+                    className="grid grid-cols-2 gap-2"
+                  >
+                    <button
+                      type="button"
+                      aria-pressed={workflow.review.paymentStatus === "paid"}
+                      onClick={() =>
+                        workflow.updateReview("paymentStatus", "paid")
+                      }
+                      className={cn(
+                        "inline-flex h-11 items-center justify-center gap-1.5 rounded-lg border text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary",
+                        workflow.review.paymentStatus === "paid"
+                          ? "border-success/40 bg-success-bg text-success"
+                          : "border-border bg-card text-muted-foreground hover:text-foreground",
+                      )}
+                    >
+                      <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
+                      Paid
+                    </button>
+                    <button
+                      type="button"
+                      aria-pressed={
+                        workflow.review.paymentStatus === "pending"
+                      }
+                      onClick={() =>
+                        workflow.updateReview("paymentStatus", "pending")
+                      }
+                      className={cn(
+                        "inline-flex h-11 items-center justify-center gap-1.5 rounded-lg border text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary",
+                        workflow.review.paymentStatus === "pending"
+                          ? "border-warning/40 bg-warning-bg text-warning"
+                          : "border-border bg-card text-muted-foreground hover:text-foreground",
+                      )}
+                    >
+                      <Clock className="h-4 w-4" aria-hidden="true" />
+                      Udhaar
+                    </button>
                   </div>
                 </div>
-              ) : (
-                <>
-                  <Upload
-                    className="mb-2 h-7 w-7 text-muted-foreground"
-                    aria-hidden="true"
-                  />
-                  <p className="text-sm font-medium text-foreground">
-                    Drop a handwritten list or tap to take a photo
-                  </p>
-                  <p className="mt-1 text-xs text-muted-foreground">
-                    Supports JPG, PNG, WebP
-                  </p>
-                </>
-              )}
-            </label>
-
-            <div className="flex justify-end">
-              <button
-                type="submit"
-                disabled={workflow.isExtracting || !selectedFile}
-                className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-lg bg-primary px-5 text-sm font-semibold text-white transition-colors hover:bg-primary-hover disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
-              >
-                {workflow.isExtracting ? (
-                  <>
-                    <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-                    Reading bill with OCR…
-                  </>
-                ) : (
-                  <>
-                    <ImageIcon className="h-4 w-4" aria-hidden="true" />
-                    Extract from Photo
-                  </>
-                )}
-              </button>
-            </div>
-          </form>
-        )}
-
-        {workflow.error && (
-          <div
-            role="alert"
-            className="mt-4 flex items-start gap-2.5 rounded-lg border border-destructive/30 bg-red-50 p-3 text-sm text-destructive"
-          >
-            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-            <span>{workflow.error}</span>
-          </div>
-        )}
-      </div>
-
-      {/* Side-by-Side Verification Workspace */}
-      {workflow.sourceType && (
-        <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-          {/* Left Pane: Sticky Source Evidence */}
-          <aside className="lg:col-span-5">
-            <div className="sticky top-20 rounded-xl border border-border bg-card p-4 md:p-5 space-y-4">
-              <div className="flex items-center justify-between border-b border-border pb-3">
-                <h3 className="font-heading text-base font-semibold text-foreground">
-                  Source Evidence
-                </h3>
-                <button
-                  type="button"
-                  onClick={discardDraft}
-                  className="inline-flex min-h-[36px] items-center gap-1 rounded-md px-2.5 text-xs font-medium text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-                >
-                  <X className="h-3.5 w-3.5" aria-hidden="true" />
-                  Discard Draft
-                </button>
               </div>
 
-              {workflow.sourceType === "image" && previewUrl && (
-                <div className="overflow-hidden rounded-lg border border-border bg-muted">
-                  <img
-                    src={previewUrl}
-                    alt="Uploaded bill evidence"
-                    className="max-h-72 w-full object-contain"
-                  />
-                </div>
-              )}
-
-              <div>
-                <p className="mb-1.5 text-xs font-medium uppercase tracking-wide text-muted-foreground">
-                  {workflow.sourceType === "image"
-                    ? "OCR Extracted Text"
-                    : "Original Order Text"}
-                </p>
-                <pre className="whitespace-pre-wrap rounded-lg border border-border bg-muted p-3 font-mono text-xs leading-relaxed text-foreground">
-                  {workflow.extractedText ?? workflow.rawInput}
-                </pre>
-              </div>
-            </div>
-          </aside>
-
-          {/* Right Pane: Editable Structured Draft */}
-          <form
-            onSubmit={(event) => {
-              event.preventDefault();
-              void workflow.confirmOrder();
-            }}
-            className="lg:col-span-7 rounded-xl border border-border bg-card p-4 md:p-6 space-y-5"
-          >
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-3">
-              <div>
-                <h3 className="font-heading text-base font-semibold text-foreground">
-                  Verify &amp; Confirm Draft
-                </h3>
-                <p className="text-xs text-muted-foreground">
-                  Human confirmation is required before saving to the ledger.
-                </p>
-              </div>
-              {ambiguousCount > 0 && (
-                <span className="inline-flex items-center gap-1.5 rounded-full bg-warning-bg px-3 py-1 text-xs font-semibold text-warning">
-                  <AlertTriangle className="h-3.5 w-3.5" aria-hidden="true" />
-                  {ambiguousCount} {ambiguousCount === 1 ? "item" : "items"} need
-                  review
-                </span>
-              )}
-            </div>
-
-            {/* Customer, Payment Status & Notes */}
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <div>
                 <label
-                  htmlFor="customer-name"
-                  className="mb-1.5 block text-xs font-semibold text-foreground"
+                  htmlFor="order-notes"
+                  className="mb-1.5 block text-[13px] font-medium text-foreground"
                 >
-                  Customer Name
+                  Delivery / order notes{" "}
+                  <span className="font-normal text-muted-foreground">
+                    (optional)
+                  </span>
                 </label>
                 <input
-                  id="customer-name"
-                  value={workflow.review.customerName}
+                  id="order-notes"
+                  value={workflow.review.notes}
                   onChange={(event) =>
-                    workflow.updateReview("customerName", event.target.value)
+                    workflow.updateReview("notes", event.target.value)
                   }
-                  placeholder="e.g., Ramesh"
-                  required
-                  className="min-h-[44px] w-full rounded-lg border border-border bg-background px-3 text-[16px] text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                  placeholder="e.g., Deliver in the evening"
+                  className="h-11 w-full rounded-lg border border-border bg-background/40 px-3 text-[16px] text-foreground placeholder:text-muted-foreground/70 transition-colors focus:border-primary focus:bg-card focus:outline-none focus:ring-2 focus:ring-primary/15"
                 />
               </div>
-
-              <div>
-                <span className="mb-1.5 block text-xs font-semibold text-foreground">
-                  Payment Status
-                </span>
-                <div className="grid grid-cols-2 gap-2">
-                  <button
-                    type="button"
-                    onClick={() => workflow.updateReview("paymentStatus", "paid")}
-                    className={`min-h-[44px] rounded-lg border px-3 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
-                      workflow.review.paymentStatus === "paid"
-                        ? "border-success bg-success-bg text-success"
-                        : "border-border bg-background text-muted-foreground hover:text-foreground"
-                    }`}
-                  >
-                    Paid
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      workflow.updateReview("paymentStatus", "pending")
-                    }
-                    className={`min-h-[44px] rounded-lg border px-3 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
-                      workflow.review.paymentStatus === "pending"
-                        ? "border-warning bg-warning-bg text-warning"
-                        : "border-border bg-background text-muted-foreground hover:text-foreground"
-                    }`}
-                  >
-                    Udhaar (Pending)
-                  </button>
-                </div>
-              </div>
-            </div>
-
-            <div>
-              <label
-                htmlFor="order-notes"
-                className="mb-1.5 block text-xs font-semibold text-foreground"
-              >
-                Delivery / Order Notes
-              </label>
-              <input
-                id="order-notes"
-                value={workflow.review.notes}
-                onChange={(event) =>
-                  workflow.updateReview("notes", event.target.value)
-                }
-                placeholder="Optional delivery instructions"
-                className="min-h-[44px] w-full rounded-lg border border-border bg-background px-3 text-[16px] text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-              />
             </div>
 
             <datalist id="kirana-units">
@@ -440,294 +595,383 @@ export function OrderWorkflow({ onConfirmed }: OrderWorkflowProps) {
               ))}
             </datalist>
 
-            {/* Desktop Table (>= 768px) */}
-            <div className="hidden md:block overflow-x-auto rounded-lg border border-border">
-              <table className="w-full border-collapse text-left text-sm">
-                <thead className="bg-muted text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                  <tr>
-                    <th scope="col" className="px-3 py-2.5">
-                      Product &amp; Provenance
-                    </th>
-                    <th scope="col" className="w-24 px-3 py-2.5">
-                      Qty
-                    </th>
-                    <th scope="col" className="w-28 px-3 py-2.5">
-                      Unit
-                    </th>
-                    <th scope="col" className="w-12 px-2 py-2.5 text-right">
-                      <span className="sr-only">Actions</span>
-                    </th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-border">
-                  {workflow.review.items.map((item, index) => {
-                    const needsReview =
-                      item.status === "ambiguous" || item.quantity === null;
-                    return (
-                      <tr
-                        key={`${item.raw_term}-${index}`}
-                        className={
-                          needsReview
-                            ? "border-l-4 border-l-amber-500 bg-amber-50/60"
-                            : "bg-card"
-                        }
-                      >
-                        <td className="px-3 py-3 align-top space-y-1.5">
-                          <label
-                            className="sr-only"
-                            htmlFor={`product-${index}`}
-                          >
-                            Product name for item {index + 1}
-                          </label>
-                          <input
-                            id={`product-${index}`}
-                            value={item.product_name}
-                            onChange={(event) =>
-                              workflow.updateItem(index, {
-                                product_name: event.target.value,
-                              })
-                            }
-                            required
-                            className="min-h-[40px] w-full rounded-md border border-border bg-background px-2.5 text-sm font-medium text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-                          />
-                          <div className="flex flex-wrap items-center gap-1.5 text-xs">
-                            <span className="text-muted-foreground">
-                              Raw: &ldquo;{item.raw_term || "Manual item"}&rdquo;
-                            </span>
-                            {needsReview && (
-                              <span className="inline-flex items-center gap-1 rounded-full bg-warning-bg px-2 py-0.5 font-medium text-warning">
-                                <AlertTriangle
-                                  className="h-3 w-3"
-                                  aria-hidden="true"
-                                />
-                                Needs Review
-                              </span>
-                            )}
-                            {item.resolved_via_memory && (
-                              <span className="inline-flex items-center gap-1 rounded-full bg-memory-bg px-2 py-0.5 font-medium text-memory">
-                                <Sparkles
-                                  className="h-3 w-3"
-                                  aria-hidden="true"
-                                />
-                                Memory
-                              </span>
-                            )}
-                            {item.save_alias && (
-                              <span className="inline-flex items-center gap-1 rounded-full bg-memory-bg px-2 py-0.5 font-medium text-memory">
-                                Learn alias: &ldquo;{item.raw_term}&rdquo; →{" "}
-                                &ldquo;{item.product_name}&rdquo;
-                              </span>
-                            )}
-                          </div>
-                        </td>
-                        <td className="px-3 py-3 align-top">
-                          <label
-                            className="sr-only"
-                            htmlFor={`quantity-${index}`}
-                          >
-                            Quantity for item {index + 1}
-                          </label>
-                          <input
-                            id={`quantity-${index}`}
-                            type="number"
-                            step="any"
-                            value={item.quantity ?? ""}
-                            onChange={(event) =>
-                              workflow.updateItem(index, {
-                                quantity:
-                                  event.target.value === ""
-                                    ? null
-                                    : Number(event.target.value),
-                              })
-                            }
-                            className="min-h-[40px] w-full rounded-md border border-border bg-background px-2.5 font-mono text-sm tabular-nums text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-                          />
-                        </td>
-                        <td className="px-3 py-3 align-top">
-                          <label className="sr-only" htmlFor={`unit-${index}`}>
-                            Unit for item {index + 1}
-                          </label>
-                          <input
-                            id={`unit-${index}`}
-                            list="kirana-units"
-                            value={item.unit ?? ""}
-                            onChange={(event) =>
-                              workflow.updateItem(index, {
-                                unit: event.target.value || null,
-                              })
-                            }
-                            className="min-h-[40px] w-full rounded-md border border-border bg-background px-2.5 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-                          />
-                        </td>
-                        <td className="px-2 py-3 align-top text-right">
-                          <button
-                            type="button"
-                            aria-label={`Delete ${item.product_name || `item ${index + 1}`}`}
-                            onClick={() => workflow.deleteItem(index)}
-                            className="inline-flex h-[40px] w-[40px] items-center justify-center rounded-md text-muted-foreground hover:bg-red-50 hover:text-destructive focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-destructive"
-                          >
-                            <Trash2 className="h-4 w-4" aria-hidden="true" />
-                          </button>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-
-            {/* Mobile Stacked Cards (< 768px) */}
-            <div className="space-y-3 md:hidden">
-              {workflow.review.items.map((item, index) => {
-                const needsReview =
-                  item.status === "ambiguous" || item.quantity === null;
-                return (
-                  <div
-                    key={`mobile-${item.raw_term}-${index}`}
-                    className={`rounded-xl border border-border p-3.5 space-y-3 ${
-                      needsReview
-                        ? "border-l-4 border-l-amber-500 bg-amber-50/60"
-                        : "bg-background"
-                    }`}
-                  >
-                    <div className="flex items-start justify-between gap-2">
-                      <div className="flex flex-wrap items-center gap-1.5 text-xs">
-                        <span className="font-medium text-muted-foreground">
-                          Raw: &ldquo;{item.raw_term || "Manual item"}&rdquo;
-                        </span>
-                        {needsReview && (
-                          <span className="inline-flex items-center gap-1 rounded-full bg-warning-bg px-2 py-0.5 font-medium text-warning">
-                            <AlertTriangle
-                              className="h-3 w-3"
-                              aria-hidden="true"
-                            />
-                            Needs Review
-                          </span>
-                        )}
-                        {item.resolved_via_memory && (
-                          <span className="inline-flex items-center gap-1 rounded-full bg-memory-bg px-2 py-0.5 font-medium text-memory">
-                            Memory
-                          </span>
-                        )}
-                      </div>
-                      <button
-                        type="button"
-                        aria-label={`Delete ${item.product_name || `item ${index + 1}`}`}
-                        onClick={() => workflow.deleteItem(index)}
-                        className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg text-muted-foreground hover:bg-red-50 hover:text-destructive"
-                      >
-                        <Trash2 className="h-4 w-4" aria-hidden="true" />
-                      </button>
-                    </div>
-
-                    <div>
-                      <label
-                        htmlFor={`mobile-product-${index}`}
-                        className="mb-1 block text-xs font-medium text-muted-foreground"
-                      >
-                        Product Name
-                      </label>
-                      <input
-                        id={`mobile-product-${index}`}
-                        value={item.product_name}
-                        onChange={(event) =>
-                          workflow.updateItem(index, {
-                            product_name: event.target.value,
-                          })
-                        }
-                        required
-                        className="min-h-[44px] w-full rounded-lg border border-border bg-card px-3 text-[16px] text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+            <div className="border-t border-border">
+              <div className="flex items-start justify-between gap-3 px-4 py-3 sm:px-5">
+                <div>
+                  <h2 className="text-sm font-semibold text-foreground">
+                    Items{" "}
+                    <span className="ml-0.5 font-normal tabular-nums text-muted-foreground">
+                      {itemCount}
+                    </span>
+                  </h2>
+                  {ambiguousCount > 0 ? (
+                    <p className="mt-0.5 inline-flex items-center gap-1 text-xs font-medium text-warning">
+                      <AlertTriangle
+                        className="h-3.5 w-3.5"
+                        aria-hidden="true"
                       />
-                    </div>
+                      {ambiguousCount === 1
+                        ? "1 item needs a check"
+                        : `${ambiguousCount} items need a check`}
+                    </p>
+                  ) : (
+                    <p className="mt-0.5 text-xs text-muted-foreground">
+                      Edit names, quantities and units.
+                    </p>
+                  )}
+                </div>
+                <button
+                  type="button"
+                  onClick={workflow.addItem}
+                  className="inline-flex h-11 shrink-0 items-center gap-1.5 rounded-lg border border-border bg-card px-3 text-xs font-semibold text-foreground transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary sm:h-10"
+                >
+                  <Plus className="h-4 w-4" aria-hidden="true" />
+                  Add item
+                </button>
+              </div>
 
-                    <div className="grid grid-cols-2 gap-3">
-                      <div>
-                        <label
-                          htmlFor={`mobile-qty-${index}`}
-                          className="mb-1 block text-xs font-medium text-muted-foreground"
-                        >
-                          Quantity
-                        </label>
-                        <input
-                          id={`mobile-qty-${index}`}
-                          type="number"
-                          step="any"
-                          value={item.quantity ?? ""}
-                          onChange={(event) =>
-                            workflow.updateItem(index, {
-                              quantity:
-                                event.target.value === ""
-                                  ? null
-                                  : Number(event.target.value),
-                            })
-                          }
-                          className="min-h-[44px] w-full rounded-lg border border-border bg-card px-3 font-mono text-[16px] tabular-nums text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-                        />
-                      </div>
-                      <div>
-                        <label
-                          htmlFor={`mobile-unit-${index}`}
-                          className="mb-1 block text-xs font-medium text-muted-foreground"
-                        >
-                          Unit
-                        </label>
-                        <input
-                          id={`mobile-unit-${index}`}
-                          list="kirana-units"
-                          value={item.unit ?? ""}
-                          onChange={(event) =>
-                            workflow.updateItem(index, {
-                              unit: event.target.value || null,
-                            })
-                          }
-                          className="min-h-[44px] w-full rounded-lg border border-border bg-card px-3 text-[16px] text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-                        />
-                      </div>
-                    </div>
-
-                    {item.save_alias && (
-                      <p className="rounded-md bg-memory-bg px-2.5 py-1.5 text-xs font-medium text-memory">
-                        Learn alias: &ldquo;{item.raw_term}&rdquo; → &ldquo;
-                        {item.product_name}&rdquo;
-                      </p>
-                    )}
-                  </div>
-                );
-              })}
+              {itemCount === 0 ? (
+                <div className="border-t border-border px-4 py-8 text-center">
+                  <p className="text-sm font-medium text-foreground">
+                    No items yet.
+                  </p>
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    Add the first product in this order.
+                  </p>
+                </div>
+              ) : (
+                <ul className="border-t border-border">
+                  {workflow.review.items.map((item, index) => (
+                    <ItemRow
+                      key={`${item.raw_term}-${index}`}
+                      item={item}
+                      index={index}
+                      onChange={(patch) => workflow.updateItem(index, patch)}
+                      onDelete={() => workflow.deleteItem(index)}
+                    />
+                  ))}
+                </ul>
+              )}
             </div>
 
-            {/* Pinned Action Footer */}
-            <div className="flex flex-col-reverse gap-3 border-t border-border pt-4 sm:flex-row sm:items-center sm:justify-between">
-              <button
-                type="button"
-                onClick={workflow.addItem}
-                className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-lg border border-border bg-background px-4 text-sm font-medium text-foreground transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-              >
-                <Plus className="h-4 w-4" aria-hidden="true" />
-                Add Item
-              </button>
+            {workflow.error ? (
+              <div className="hidden px-4 pt-3 sm:px-5 lg:block">
+                <ErrorNote message={workflow.error} />
+              </div>
+            ) : null}
 
-              <button
-                type="submit"
-                disabled={workflow.isConfirming}
-                className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-lg bg-success px-6 text-sm font-semibold text-white transition-opacity hover:opacity-95 disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-success focus-visible:ring-offset-2"
-              >
-                {workflow.isConfirming ? (
-                  <>
-                    <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-                    Saving Order…
-                  </>
-                ) : (
-                  <>
-                    <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
-                    Confirm &amp; Save Order
-                  </>
-                )}
-              </button>
+            <div className="hidden items-center justify-between gap-3 border-t border-border bg-muted/30 px-4 py-4 sm:px-5 lg:flex">
+              <p className="text-xs text-muted-foreground">
+                Nothing is saved until you confirm.
+              </p>
+              <ConfirmButton isConfirming={workflow.isConfirming} />
             </div>
           </form>
         </div>
+      </div>
+
+      <div className="fixed inset-x-0 bottom-[calc(4rem+env(safe-area-inset-bottom))] z-20 border-t border-border bg-card/95 px-4 py-3 backdrop-blur lg:hidden">
+        {workflow.error ? (
+          <p
+            role="alert"
+            className="mb-2 flex items-start gap-1.5 text-xs font-medium text-destructive"
+          >
+            <AlertTriangle
+              className="mt-0.5 h-3.5 w-3.5 shrink-0"
+              aria-hidden="true"
+            />
+            {workflow.error}
+          </p>
+        ) : null}
+        <button
+          type="submit"
+          form="review-order-form"
+          disabled={workflow.isConfirming}
+          className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-lg bg-primary px-5 text-sm font-semibold text-white transition-colors hover:bg-primary-hover disabled:cursor-not-allowed disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
+        >
+          {workflow.isConfirming ? (
+            <>
+              <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+              Saving…
+            </>
+          ) : (
+            <>
+              <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
+              Confirm &amp; Save Order
+            </>
+          )}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+interface SourceHeaderProps {
+  sourceType: OrderSourceType;
+  sourceLabel: string;
+}
+
+function SourceHeader({ sourceType, sourceLabel }: SourceHeaderProps) {
+  const Icon = sourceType === "image" ? Camera : FileText;
+  return (
+    <div className="flex items-center gap-2 border-b border-border px-4 py-3">
+      <Icon className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
+      <h2 className="text-sm font-semibold text-foreground">Original order</h2>
+      <span className="ml-auto rounded-md bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground">
+        {sourceLabel}
+      </span>
+    </div>
+  );
+}
+
+interface SourceContentProps {
+  sourceType: OrderSourceType;
+  rawInput: string;
+  extractedText: string | null;
+  previewUrl: string | null;
+  imageName: string | null;
+}
+
+function SourceContent({
+  sourceType,
+  rawInput,
+  extractedText,
+  previewUrl,
+  imageName,
+}: SourceContentProps) {
+  return (
+    <div className="space-y-4">
+      {sourceType === "image" && previewUrl ? (
+        <div>
+          <div className="overflow-hidden rounded-lg border border-border bg-muted">
+            <img
+              src={previewUrl}
+              alt={imageName ? `Bill photo: ${imageName}` : "Uploaded bill photo"}
+              className="max-h-80 w-full object-contain"
+            />
+          </div>
+          <div className="mt-2 flex items-center justify-between gap-2 text-xs text-muted-foreground">
+            <span className="truncate">{imageName ?? "Uploaded bill"}</span>
+            <a
+              href={previewUrl}
+              target="_blank"
+              rel="noreferrer"
+              className="shrink-0 font-medium text-primary underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+            >
+              Open full size
+            </a>
+          </div>
+        </div>
+      ) : null}
+
+      {sourceType === "image" ? (
+        <details className="group rounded-lg border border-border bg-background/60">
+          <summary className="flex cursor-pointer list-none items-center justify-between gap-2 px-3 py-2.5 text-xs font-medium text-muted-foreground [&::-webkit-details-marker]:hidden">
+            <span className="inline-flex items-center gap-1.5">
+              <ScanText className="h-3.5 w-3.5" aria-hidden="true" />
+              Text read from bill
+            </span>
+            <ChevronDown
+              className="h-4 w-4 transition-transform group-open:rotate-180"
+              aria-hidden="true"
+            />
+          </summary>
+          <pre className="max-h-56 overflow-auto whitespace-pre-wrap border-t border-border px-3 py-2.5 font-sans text-xs leading-relaxed text-foreground">{extractedText ?? rawInput}</pre>
+        </details>
+      ) : (
+        <div>
+          <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+            Customer message
+          </p>
+          <blockquote className="mt-2 border-l-2 border-primary/30 pl-3 text-sm leading-relaxed text-foreground">
+            <p className="whitespace-pre-wrap">{rawInput}</p>
+          </blockquote>
+        </div>
       )}
-    </section>
+    </div>
+  );
+}
+
+interface ItemRowProps {
+  item: EditableReviewItem;
+  index: number;
+  onChange: (patch: ItemPatch) => void;
+  onDelete: () => void;
+}
+
+function ItemRow({ item, index, onChange, onDelete }: ItemRowProps) {
+  const needsReview = item.status === "ambiguous" || item.quantity === null;
+  const productId = `product-${index}`;
+  const quantityId = `quantity-${index}`;
+  const unitId = `unit-${index}`;
+
+  return (
+    <li
+      className={cn(
+        "relative border-b border-border last:border-b-0",
+        needsReview && "bg-warning-bg/40",
+      )}
+    >
+      {needsReview ? (
+        <span
+          aria-hidden="true"
+          className="absolute inset-y-0 left-0 w-[3px] bg-warning/70"
+        />
+      ) : null}
+
+      <div className="relative grid grid-cols-2 gap-x-3 gap-y-3 p-3 sm:grid-cols-[minmax(0,1fr)_5rem_5rem_2.75rem] sm:items-start">
+        <div className="col-span-2 min-w-0 sm:col-span-1">
+          <label
+            htmlFor={productId}
+            className="mb-1 block text-[11px] font-medium text-muted-foreground sm:sr-only"
+          >
+            Product
+          </label>
+          <input
+            id={productId}
+            value={item.product_name}
+            onChange={(event) =>
+              onChange({ product_name: event.target.value })
+            }
+            required
+            placeholder="Product name"
+            className="h-11 w-full rounded-lg border border-border bg-card px-3 pr-12 text-[16px] font-medium text-foreground placeholder:text-muted-foreground/70 transition-colors focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/15 sm:pr-3"
+          />
+
+          <div className="mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[11px] leading-snug">
+            {item.raw_term ? (
+              <span className="text-muted-foreground">
+                Written as “{item.raw_term}”
+              </span>
+            ) : (
+              <span className="text-muted-foreground">Added by you</span>
+            )}
+            {needsReview ? (
+              <span className="inline-flex items-center gap-1 font-medium text-warning">
+                <AlertTriangle className="h-3 w-3" aria-hidden="true" />
+                Check this item
+              </span>
+            ) : null}
+            {item.resolved_via_memory ? (
+              <span
+                className="inline-flex items-center gap-1 font-medium text-primary"
+                title={item.memory_note ?? undefined}
+              >
+                <BookMarked className="h-3 w-3" aria-hidden="true" />
+                Matched from saved nickname
+              </span>
+            ) : null}
+            {item.save_alias ? (
+              <span className="inline-flex items-center gap-1 font-medium text-primary">
+                <PencilLine className="h-3 w-3" aria-hidden="true" />
+                Will remember “{item.raw_term}”
+              </span>
+            ) : null}
+          </div>
+        </div>
+
+        <div>
+          <label
+            htmlFor={quantityId}
+            className="mb-1 block text-[11px] font-medium text-muted-foreground sm:sr-only"
+          >
+            Qty
+          </label>
+          <input
+            id={quantityId}
+            type="number"
+            inputMode="decimal"
+            step="any"
+            value={item.quantity ?? ""}
+            onChange={(event) =>
+              onChange({
+                quantity:
+                  event.target.value === ""
+                    ? null
+                    : Number(event.target.value),
+              })
+            }
+            placeholder="0"
+            className="h-11 w-full rounded-lg border border-border bg-card px-2.5 text-[16px] tabular-nums text-foreground placeholder:text-muted-foreground/60 transition-colors focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/15"
+          />
+        </div>
+
+        <div>
+          <label
+            htmlFor={unitId}
+            className="mb-1 block text-[11px] font-medium text-muted-foreground sm:sr-only"
+          >
+            Unit
+          </label>
+          <input
+            id={unitId}
+            list="kirana-units"
+            value={item.unit ?? ""}
+            onChange={(event) => onChange({ unit: event.target.value || null })}
+            placeholder="kg"
+            className="h-11 w-full rounded-lg border border-border bg-card px-2.5 text-[16px] text-foreground placeholder:text-muted-foreground/60 transition-colors focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/15"
+          />
+        </div>
+
+        <div className="absolute right-3 top-3 sm:static sm:flex sm:justify-center">
+          <button
+            type="button"
+            onClick={onDelete}
+            aria-label={`Remove ${
+              item.product_name || `item ${index + 1}`
+            }`}
+            className="inline-flex h-11 w-11 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-destructive"
+          >
+            <Trash2 className="h-[18px] w-[18px]" aria-hidden="true" />
+          </button>
+        </div>
+      </div>
+    </li>
+  );
+}
+
+function ConfirmButton({ isConfirming }: { isConfirming: boolean }) {
+  return (
+    <button
+      type="submit"
+      disabled={isConfirming}
+      className="inline-flex h-11 items-center justify-center gap-2 rounded-lg bg-primary px-5 text-sm font-semibold text-white transition-colors hover:bg-primary-hover disabled:cursor-not-allowed disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
+    >
+      {isConfirming ? (
+        <>
+          <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+          Saving…
+        </>
+      ) : (
+        <>
+          <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
+          Confirm &amp; Save Order
+        </>
+      )}
+    </button>
+  );
+}
+
+function ErrorNote({
+  message,
+  className,
+}: {
+  message: string;
+  className?: string;
+}) {
+  return (
+    <div
+      role="alert"
+      className={cn(
+        "flex items-start gap-2 rounded-lg border border-destructive/20 bg-destructive/5 px-3.5 py-2.5 text-sm text-destructive",
+        className,
+      )}
+    >
+      <AlertTriangle
+        className="mt-0.5 h-4 w-4 shrink-0"
+        aria-hidden="true"
+      />
+      <span>{message}</span>
+    </div>
   );
 }
