@@ -210,6 +210,19 @@ export async function settleCustomerPayment(
   });
 }
 
+/** POST /api/customers */
+export async function createCustomer(input: {
+  name: string;
+  phone: string;
+  credit_limit?: number;
+}): Promise<Customer> {
+  return requestJson<Customer>("/api/customers", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(input),
+  });
+}
+
 export const api = {
   extractOrder,
   confirmOrder,
@@ -222,6 +235,7 @@ export const api = {
   listAliases,
   deleteAlias,
   listCustomers,
+  createCustomer,
   getCustomerTransactions,
   settleCustomerPayment,
 };

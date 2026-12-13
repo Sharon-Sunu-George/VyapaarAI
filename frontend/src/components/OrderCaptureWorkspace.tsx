@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { QRCodeSVG } from "qrcode.react";
 import {
   AlertCircle,
   Brain,
@@ -10,16 +11,24 @@ import {
   Loader2,
   MessageSquareText,
   Plus,
+  Printer,
   Sparkles,
   Trash2,
   Upload,
+  UserPlus,
   X,
 } from "lucide-react";
+import {
+  PrintSlipModal,
+  type PrintSlipData,
+} from "@/components/PrintSlipModal";
 import { api } from "@/lib/api";
+import { compressImageToBase64 } from "@/lib/image";
 import type {
   ConfidenceLevel,
   Customer,
   InventoryItem,
+  MerchantAlias,
   Order,
   PaymentMode,
 } from "@/types/vyapaar";
@@ -68,15 +77,32 @@ export function OrderCaptureWorkspace({
   const [rows, setRows] = useState<EditableRow[]>([]);
 
   const [inventory, setInventory] = useState<InventoryItem[]>([]);
+  const [aliases, setAliases] = useState<MerchantAlias[]>([]);
   const [customers, setCustomers] = useState<Customer[]>([]);
   const [customerId, setCustomerId] = useState<number | null>(null);
+  const [customerType, setCustomerType] = useState<"offline" | "online">(
+    "offline"
+  );
+  const [onlinePhone, setOnlinePhone] = useState("");
+  const [deliveryNote, setDeliveryNote] = useState("");
+  const [showNewCustomer, setShowNewCustomer] = useState(false);
+  const [newCustName, setNewCustName] = useState("");
+  const [newCustPhone, setNewCustPhone] = useState("");
+
   const [paymentMode, setPaymentMode] = useState<PaymentMode>("cash");
+  const [upiId, setUpiId] = useState("vyapaarai.store@okaxis");
+  const [editingUpi, setEditingUpi] = useState(false);
+  const [cashReceived, setCashReceived] = useState("");
+  const [paidNow, setPaidNow] = useState("0");
+
+  const [activeSlip, setActiveSlip] = useState<PrintSlipData | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
-    Promise.all([api.listInventory(), api.listCustomers()])
-      .then(([inv, cust]) => {
+    Promise.all([api.listInventory(), api.listAliases(), api.listCustomers()])
+      .then(([inv, al, cust]) => {
         setInventory(inv);
+        setAliases(al);
         setCustomers(cust);
       })
       .catch(() => {
@@ -113,28 +139,88 @@ export function OrderCaptureWorkspace({
 
     setStep("extracting");
     try {
-      const timer = window.setTimeout(() => setStep("matching"), 350);
-      const res = await api.extractOrder({
-        rawText: rawText.trim() || undefined,
-        file: selectedFile,
-        customerId,
-      });
-      window.clearTimeout(timer);
+      let imageBase64: string | undefined;
+      let imageMimeType: string | undefined;
+      if (selectedFile) {
+        const compressed = await compressImageToBase64(selectedFile, 1280, 0.8);
+        imageBase64 = compressed.base64;
+        imageMimeType = compressed.mimeType;
+      }
 
-      setExtractedOrder(res.order);
-      setExtractedText(res.extracted_text);
-      setRows(
-        res.order.items.map((it) => ({
-          raw_text: it.raw_text,
-          inventory_item_id: it.inventory_item_id,
-          matched_name: it.matched_name,
-          quantity: it.quantity,
-          unit: it.unit,
-          unit_price: it.unit_price,
-          confidence: it.confidence,
-          was_corrected: it.was_corrected,
-        }))
+      setStep("matching");
+      const aiRes = await fetch("/api/ai/extract", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          rawText: rawText.trim() || undefined,
+          imageBase64,
+          imageMimeType,
+          inventory,
+          aliases,
+        }),
+      });
+
+      const aiData = await aiRes.json();
+      if (!aiRes.ok) {
+        throw new Error(aiData?.error || "AI extraction failed.");
+      }
+
+      if (aiData.fallbackUsed && aiData.fallbackReason) {
+        onToast(aiData.fallbackReason);
+      }
+
+      const parsedRows: EditableRow[] = (aiData.items || []).map(
+        (it: {
+          rawText: string;
+          matchedSkuId: number | null;
+          itemName: string;
+          quantity: number;
+          unit: string;
+          unitPrice: number;
+          confidence: ConfidenceLevel;
+        }) => ({
+          raw_text: it.rawText,
+          inventory_item_id: it.matchedSkuId ?? null,
+          matched_name: it.itemName,
+          quantity: it.quantity || 1,
+          unit: it.unit || "pcs",
+          unit_price: it.unitPrice || 0,
+          confidence: it.confidence || "medium",
+          was_corrected: false,
+        })
       );
+
+      // Create draft order in backend if available, otherwise use local draft
+      let draftOrder: Order = {
+        id: Date.now(),
+        order_number: `ORD-${new Date().toISOString().slice(0, 10).replace(/-/g, "")}-AI`,
+        customer_id: customerId,
+        customer_name: null,
+        source_type: selectedFile ? "image_parchi" : "text_paste",
+        raw_input_ref: aiData.extractedText || rawText,
+        status: "pending_review",
+        payment_mode: paymentMode,
+        total_amount: parsedRows.reduce(
+          (s, r) => s + r.quantity * r.unit_price,
+          0
+        ),
+        created_at: new Date().toISOString(),
+        items: [],
+      };
+
+      try {
+        const backendRes = await api.extractOrder({
+          rawText: aiData.extractedText || rawText.trim() || undefined,
+          customerId,
+        });
+        draftOrder = backendRes.order;
+      } catch {
+        // Backend optional when running standalone on Vercel
+      }
+
+      setExtractedOrder(draftOrder);
+      setExtractedText(aiData.extractedText || rawText);
+      setRows(parsedRows);
       setStep("review");
     } catch (err) {
       setStep("idle");
@@ -199,6 +285,71 @@ export function OrderCaptureWorkspace({
     0
   );
 
+  const selectedCustomer = customers.find((c) => c.id === customerId) || null;
+  const paidNowNum = Math.min(grandTotal, Math.max(0, parseFloat(paidNow) || 0));
+  const addedToUdhaar = Math.max(0, grandTotal - paidNowNum);
+  const cashReceivedNum = parseFloat(cashReceived) || 0;
+  const changeToReturn = Math.max(0, cashReceivedNum - grandTotal);
+
+  const upiUri = `upi://pay?pa=${encodeURIComponent(
+    upiId
+  )}&pn=${encodeURIComponent("VyapaarAI Kirana")}&am=${grandTotal.toFixed(
+    2
+  )}&cu=INR&tn=${encodeURIComponent(
+    `Bill ${extractedOrder?.order_number || "ORDER"}`
+  )}`;
+
+  async function handleCreateInlineCustomer() {
+    if (!newCustName.trim()) {
+      onToast("Enter customer name.");
+      return;
+    }
+    try {
+      const created = await api.createCustomer({
+        name: newCustName.trim(),
+        phone: newCustPhone.trim(),
+        credit_limit: 5000,
+      });
+      setCustomers((prev) => [created, ...prev]);
+      setCustomerId(created.id);
+      setShowNewCustomer(false);
+      setNewCustName("");
+      setNewCustPhone("");
+      onToast(`Added ${created.name} to Khata.`);
+    } catch (err) {
+      onToast(
+        err instanceof Error ? err.message : "Failed to create customer."
+      );
+    }
+  }
+
+  function buildSlipData(orderNumber?: string): PrintSlipData {
+    return {
+      orderNumber:
+        orderNumber || extractedOrder?.order_number || "ORD-PREVIEW",
+      customerName: selectedCustomer?.name || "Walk-in Customer",
+      customerType,
+      phone: onlinePhone || selectedCustomer?.phone,
+      deliveryNote: customerType === "online" ? deliveryNote : undefined,
+      paymentMode,
+      upiUri: paymentMode === "upi" ? upiUri : undefined,
+      grandTotal,
+      paidNow: paymentMode === "udhaar" ? paidNowNum : grandTotal,
+      addedToUdhaar: paymentMode === "udhaar" ? addedToUdhaar : 0,
+      items: rows.map((r) => ({
+        name: r.matched_name || r.raw_text,
+        quantity: Number(r.quantity) || 1,
+        unit: r.unit || "pcs",
+        unitPrice: Number(r.unit_price) || 0,
+        lineTotal:
+          Math.round(
+            (Number(r.quantity) || 1) * (Number(r.unit_price) || 0) * 100
+          ) / 100,
+      })),
+      createdAt: new Date().toISOString(),
+    };
+  }
+
   async function handleConfirm() {
     if (!extractedOrder) return;
     if (rows.length === 0) {
@@ -206,7 +357,7 @@ export function OrderCaptureWorkspace({
       return;
     }
     if (paymentMode === "udhaar" && !customerId) {
-      onToast("Select a Khata customer for Udhaar payment.");
+      onToast("Select or create a Khata customer for Udhaar payment.");
       return;
     }
 
@@ -226,6 +377,18 @@ export function OrderCaptureWorkspace({
         })),
       });
 
+      // Record partial payment if Udhaar had Paid Now > 0
+      if (paymentMode === "udhaar" && customerId && paidNowNum > 0) {
+        try {
+          await api.settleCustomerPayment(customerId, {
+            amount: paidNowNum,
+            note: `Partial payment on ${res.order.order_number}`,
+          });
+        } catch {
+          // ignore if offline
+        }
+      }
+
       const learnedMsg =
         res.aliases_learned > 0
           ? `Order ${res.order.order_number} confirmed & ${res.aliases_learned} new alias${
@@ -233,6 +396,7 @@ export function OrderCaptureWorkspace({
             } learned.`
           : `Order ${res.order.order_number} confirmed.`;
 
+      setActiveSlip(buildSlipData(res.order.order_number));
       setStep("idle");
       setExtractedOrder(null);
       setRawText("");
@@ -297,7 +461,8 @@ export function OrderCaptureWorkspace({
           <div className="card-elevated rounded-xl border border-border bg-card p-5 lg:col-span-8">
             <div className="flex items-center justify-between">
               <h2 className="text-sm font-semibold text-foreground">
-                Structured Ledger ({rows.length} items)
+                Structured Ledger ({rows.length}{" "}
+                {rows.length === 1 ? "item" : "items"})
               </h2>
               <button
                 type="button"
@@ -367,10 +532,13 @@ export function OrderCaptureWorkspace({
                             type="number"
                             min="0.1"
                             step="0.1"
-                            value={row.quantity}
+                            value={row.quantity === 0 ? "" : row.quantity}
                             onChange={(e) =>
                               updateRow(idx, {
-                                quantity: parseFloat(e.target.value) || 0,
+                                quantity:
+                                  e.target.value === ""
+                                    ? 0
+                                    : parseFloat(e.target.value),
                               })
                             }
                             className="h-9 w-full rounded-lg border border-border bg-card px-2 text-sm tabular-nums focus:border-primary focus:outline-none"
@@ -391,10 +559,13 @@ export function OrderCaptureWorkspace({
                             type="number"
                             min="0"
                             step="0.5"
-                            value={row.unit_price}
+                            value={row.unit_price === 0 ? "" : row.unit_price}
                             onChange={(e) =>
                               updateRow(idx, {
-                                unit_price: parseFloat(e.target.value) || 0,
+                                unit_price:
+                                  e.target.value === ""
+                                    ? 0
+                                    : parseFloat(e.target.value),
                               })
                             }
                             className="h-9 w-full rounded-lg border border-border bg-card px-2 text-sm tabular-nums focus:border-primary focus:outline-none"
@@ -419,82 +590,313 @@ export function OrderCaptureWorkspace({
               </table>
             </div>
 
-            {/* Footer Controls */}
-            <div className="mt-5 flex flex-col gap-4 border-t border-border pt-4 sm:flex-row sm:items-end sm:justify-between">
-              <div className="flex flex-wrap gap-3">
-                <div>
-                  <label className="block text-xs font-medium text-muted-foreground">
-                    Customer
-                  </label>
-                  <select
-                    value={customerId ?? ""}
-                    onChange={(e) =>
-                      setCustomerId(
-                        e.target.value ? Number(e.target.value) : null
-                      )
-                    }
-                    className="mt-1 h-10 rounded-lg border border-border bg-card px-3 text-sm text-foreground focus:border-primary focus:outline-none"
-                  >
-                    <option value="">Walk-in Customer</option>
-                    {customers.map((c) => (
-                      <option key={c.id} value={c.id}>
-                        {c.name} (Bal: ₹{c.current_balance})
-                      </option>
-                    ))}
-                  </select>
+            {/* Checkout & Payment Controls */}
+            <div className="mt-5 space-y-4 border-t border-border pt-4">
+              <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                {/* Customer Type & Picker */}
+                <div className="space-y-3 rounded-xl border border-border bg-background p-3.5">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                      Customer Type
+                    </span>
+                    <div className="flex rounded-lg border border-border bg-card p-0.5">
+                      <button
+                        type="button"
+                        onClick={() => setCustomerType("offline")}
+                        className={`h-7 rounded-md px-2.5 text-xs font-medium transition-colors ${
+                          customerType === "offline"
+                            ? "bg-primary text-white"
+                            : "text-muted-foreground hover:text-foreground"
+                        }`}
+                      >
+                        Offline (Walk-in)
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setCustomerType("online")}
+                        className={`h-7 rounded-md px-2.5 text-xs font-medium transition-colors ${
+                          customerType === "online"
+                            ? "bg-primary text-white"
+                            : "text-muted-foreground hover:text-foreground"
+                        }`}
+                      >
+                        Online (WhatsApp)
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-2">
+                    <select
+                      value={customerId ?? ""}
+                      onChange={(e) =>
+                        setCustomerId(
+                          e.target.value ? Number(e.target.value) : null
+                        )
+                      }
+                      className="h-9 flex-1 rounded-lg border border-border bg-card px-2.5 text-sm text-foreground focus:border-primary focus:outline-none"
+                    >
+                      <option value="">Walk-in Customer</option>
+                      {customers.map((c) => (
+                        <option key={c.id} value={c.id}>
+                          {c.name} (Bal: ₹{c.current_balance})
+                        </option>
+                      ))}
+                    </select>
+                    <button
+                      type="button"
+                      onClick={() => setShowNewCustomer((v) => !v)}
+                      className="inline-flex h-9 shrink-0 items-center gap-1 rounded-lg border border-border bg-card px-2.5 text-xs font-medium text-foreground hover:bg-muted"
+                    >
+                      <UserPlus className="h-3.5 w-3.5 text-primary" />
+                      + New
+                    </button>
+                  </div>
+
+                  {showNewCustomer && (
+                    <div className="flex flex-wrap items-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50/50 p-2.5">
+                      <input
+                        type="text"
+                        placeholder="Customer Name"
+                        value={newCustName}
+                        onChange={(e) => setNewCustName(e.target.value)}
+                        className="h-8 min-w-[120px] flex-1 rounded-md border border-border bg-card px-2 text-xs focus:border-primary focus:outline-none"
+                      />
+                      <input
+                        type="text"
+                        placeholder="Phone"
+                        value={newCustPhone}
+                        onChange={(e) => setNewCustPhone(e.target.value)}
+                        className="h-8 w-28 rounded-md border border-border bg-card px-2 text-xs focus:border-primary focus:outline-none"
+                      />
+                      <button
+                        type="button"
+                        onClick={handleCreateInlineCustomer}
+                        className="h-8 rounded-md bg-primary px-3 text-xs font-semibold text-white hover:bg-primary-hover"
+                      >
+                        Save
+                      </button>
+                    </div>
+                  )}
+
+                  {customerType === "online" && (
+                    <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                      <input
+                        type="text"
+                        placeholder="WhatsApp / Phone"
+                        value={onlinePhone}
+                        onChange={(e) => setOnlinePhone(e.target.value)}
+                        className="h-8 rounded-lg border border-border bg-card px-2.5 text-xs focus:border-primary focus:outline-none"
+                      />
+                      <input
+                        type="text"
+                        placeholder="Delivery note / address"
+                        value={deliveryNote}
+                        onChange={(e) => setDeliveryNote(e.target.value)}
+                        className="h-8 rounded-lg border border-border bg-card px-2.5 text-xs focus:border-primary focus:outline-none"
+                      />
+                    </div>
+                  )}
                 </div>
 
-                <div>
-                  <label className="block text-xs font-medium text-muted-foreground">
-                    Payment Mode
-                  </label>
-                  <div className="mt-1 flex rounded-lg border border-border bg-muted p-0.5">
-                    {(["cash", "upi", "udhaar"] as PaymentMode[]).map(
-                      (mode) => (
-                        <button
-                          key={mode}
-                          type="button"
-                          onClick={() => setPaymentMode(mode)}
-                          className={`h-9 rounded-md px-3 text-xs font-medium uppercase tracking-wide transition-colors ${
-                            paymentMode === mode
-                              ? "bg-card text-foreground shadow-sm"
-                              : "text-muted-foreground hover:text-foreground"
-                          }`}
-                        >
-                          {mode}
-                        </button>
-                      )
-                    )}
+                {/* Payment Mode & Interactive Sub-panel */}
+                <div className="space-y-3 rounded-xl border border-border bg-background p-3.5">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                      Payment Mode
+                    </span>
+                    <div className="flex rounded-lg border border-border bg-card p-0.5">
+                      {(["cash", "upi", "udhaar"] as PaymentMode[]).map(
+                        (mode) => (
+                          <button
+                            key={mode}
+                            type="button"
+                            onClick={() => setPaymentMode(mode)}
+                            className={`h-7 rounded-md px-3 text-xs font-semibold uppercase tracking-wide transition-colors ${
+                              paymentMode === mode
+                                ? "bg-primary text-white"
+                                : "text-muted-foreground hover:text-foreground"
+                            }`}
+                          >
+                            {mode}
+                          </button>
+                        )
+                      )}
+                    </div>
                   </div>
+
+                  {paymentMode === "cash" && (
+                    <div className="flex items-center justify-between gap-3 rounded-lg border border-border bg-card p-2.5 text-xs">
+                      <div className="flex items-center gap-2">
+                        <span className="text-muted-foreground">
+                          Cash Received (₹):
+                        </span>
+                        <input
+                          type="number"
+                          min="0"
+                          placeholder="0"
+                          value={cashReceived}
+                          onChange={(e) => setCashReceived(e.target.value)}
+                          className="h-8 w-24 rounded-md border border-border bg-background px-2 text-xs tabular-nums focus:border-primary focus:outline-none"
+                        />
+                      </div>
+                      <div className="text-right">
+                        <span className="text-muted-foreground">Change: </span>
+                        <span className="font-bold tabular-nums text-emerald-700">
+                          ₹{changeToReturn.toFixed(2)}
+                        </span>
+                      </div>
+                    </div>
+                  )}
+
+                  {paymentMode === "upi" && (
+                    <div className="flex items-center gap-3.5 rounded-lg border border-emerald-200 bg-card p-3">
+                      <div className="shrink-0 rounded-lg border border-border bg-white p-1.5">
+                        <QRCodeSVG value={upiUri} size={76} />
+                      </div>
+                      <div className="min-w-0 flex-1 space-y-1 text-xs">
+                        <div className="font-bold tabular-nums text-foreground">
+                          Pay ₹{grandTotal.toFixed(2)}
+                        </div>
+                        {editingUpi ? (
+                          <div className="flex items-center gap-1.5">
+                            <input
+                              type="text"
+                              value={upiId}
+                              onChange={(e) => setUpiId(e.target.value)}
+                              className="h-7 w-full rounded border border-border px-2 text-xs"
+                            />
+                            <button
+                              type="button"
+                              onClick={() => setEditingUpi(false)}
+                              className="h-7 rounded bg-primary px-2 text-[11px] font-medium text-white"
+                            >
+                              Done
+                            </button>
+                          </div>
+                        ) : (
+                          <div className="flex items-center gap-2 text-muted-foreground">
+                            <span className="truncate font-mono">{upiId}</span>
+                            <button
+                              type="button"
+                              onClick={() => setEditingUpi(true)}
+                              className="text-[11px] font-medium text-primary hover:underline"
+                            >
+                              Edit
+                            </button>
+                          </div>
+                        )}
+                        <p className="text-[11px] text-muted-foreground">
+                          Scan with GPay / PhonePe / Paytm
+                        </p>
+                      </div>
+                    </div>
+                  )}
+
+                  {paymentMode === "udhaar" && (
+                    <div className="space-y-2 rounded-lg border border-amber-200 bg-amber-50/40 p-3 text-xs">
+                      {!selectedCustomer ? (
+                        <p className="font-medium text-amber-800">
+                          Select or create a named customer above to record
+                          Udhaar.
+                        </p>
+                      ) : (
+                        <>
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-muted-foreground">
+                              Paid Now (₹):
+                            </span>
+                            <div className="flex items-center gap-1.5">
+                              <input
+                                type="number"
+                                min="0"
+                                max={grandTotal}
+                                value={paidNow}
+                                onChange={(e) => setPaidNow(e.target.value)}
+                                className="h-7 w-20 rounded border border-border bg-card px-2 text-xs tabular-nums"
+                              />
+                              <button
+                                type="button"
+                                onClick={() => setPaidNow("0")}
+                                className="rounded bg-amber-100 px-2 py-1 text-[11px] font-medium text-amber-900 hover:bg-amber-200"
+                              >
+                                ₹0 / Full Udhaar
+                              </button>
+                            </div>
+                          </div>
+                          <div className="space-y-0.5 border-t border-amber-200/70 pt-2 tabular-nums">
+                            <div className="flex justify-between text-muted-foreground">
+                              <span>Previous Udhaar:</span>
+                              <span>
+                                ₹{selectedCustomer.current_balance.toFixed(2)}
+                              </span>
+                            </div>
+                            <div className="flex justify-between text-amber-800">
+                              <span>Adding Now:</span>
+                              <span>+₹{addedToUdhaar.toFixed(2)}</span>
+                            </div>
+                            <div className="flex justify-between font-bold text-foreground">
+                              <span>
+                                New Total ({selectedCustomer.name}):
+                              </span>
+                              <span>
+                                ₹
+                                {(
+                                  selectedCustomer.current_balance +
+                                  addedToUdhaar
+                                ).toFixed(2)}
+                              </span>
+                            </div>
+                          </div>
+                        </>
+                      )}
+                    </div>
+                  )}
                 </div>
               </div>
 
-              <div className="flex items-center justify-between gap-4 sm:justify-end">
-                <div className="text-right">
+              {/* Grand Total & Action Buttons */}
+              <div className="flex flex-wrap items-center justify-between gap-4 pt-1">
+                <div>
                   <div className="text-xs text-muted-foreground">
                     Grand Total
                   </div>
-                  <div className="text-xl font-semibold tabular-nums text-foreground">
+                  <div className="text-2xl font-bold tabular-nums text-foreground">
                     ₹{grandTotal.toFixed(2)}
                   </div>
                 </div>
-                <button
-                  type="button"
-                  onClick={handleConfirm}
-                  disabled={submitting}
-                  className="inline-flex h-11 items-center gap-2 rounded-xl bg-primary px-5 text-sm font-semibold text-white transition-colors hover:bg-primary-hover disabled:opacity-50"
-                >
-                  {submitting ? (
-                    <Loader2 className="h-4 w-4 animate-spin" />
-                  ) : (
-                    <CheckCircle2 className="h-4 w-4" />
-                  )}
-                  Confirm &amp; Update Ledger
-                </button>
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <button
+                    type="button"
+                    onClick={() => setActiveSlip(buildSlipData())}
+                    className="inline-flex h-11 items-center gap-2 whitespace-nowrap rounded-xl border border-border bg-card px-4 text-sm font-medium text-foreground hover:bg-muted"
+                  >
+                    <Printer className="h-4 w-4" />
+                    Preview / Print Slip
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleConfirm}
+                    disabled={submitting}
+                    className="inline-flex h-11 items-center gap-2 whitespace-nowrap rounded-xl bg-primary px-5 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-primary-hover disabled:opacity-50"
+                  >
+                    {submitting ? (
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                    ) : (
+                      <CheckCircle2 className="h-4 w-4" />
+                    )}
+                    Confirm &amp; Update Ledger
+                  </button>
+                </div>
               </div>
             </div>
           </div>
         </div>
+        {activeSlip && (
+          <PrintSlipModal
+            slip={activeSlip}
+            onClose={() => setActiveSlip(null)}
+          />
+        )}
       </div>
     );
   }
