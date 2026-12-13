@@ -1,7 +1,13 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { IndianRupee, Users, X } from "lucide-react";
+import {
+  IndianRupee,
+  MessageCircle,
+  Search,
+  Users,
+  X,
+} from "lucide-react";
 import { api } from "@/lib/api";
 import type { Customer, LedgerTransaction } from "@/types/vyapaar";
 
@@ -17,6 +23,7 @@ export function KhataLedgerView({
   const [customers, setCustomers] = useState<Customer[]>([]);
   const [selected, setSelected] = useState<Customer | null>(null);
   const [transactions, setTransactions] = useState<LedgerTransaction[]>([]);
+  const [search, setSearch] = useState("");
   const [settleModal, setSettleModal] = useState<Customer | null>(null);
   const [settleAmount, setSettleAmount] = useState("");
   const [settleNote, setSettleNote] = useState("Cash payment received");
@@ -79,10 +86,40 @@ export function KhataLedgerView({
     }
   }
 
+  function sendWhatsAppReminder(c: Customer) {
+    const msg = `Namaste ${c.name} ji, your current Khata balance at our store is ₹${c.current_balance.toLocaleString(
+      "en-IN"
+    )}. Kindly settle at your convenience. Thank you!`;
+    const phone = c.phone.replace(/\D/g, "");
+    const url = phone
+      ? `https://wa.me/91${phone}?text=${encodeURIComponent(msg)}`
+      : `https://wa.me/?text=${encodeURIComponent(msg)}`;
+    window.open(url, "_blank", "noopener,noreferrer");
+  }
+
+  const totalReceivable = customers.reduce(
+    (sum, c) => sum + c.current_balance,
+    0
+  );
+  const activeUdhaarCount = customers.filter(
+    (c) => c.current_balance > 0
+  ).length;
+  const nearLimitCount = customers.filter(
+    (c) => c.credit_limit > 0 && c.current_balance >= c.credit_limit * 0.8
+  ).length;
+
+  const filteredCustomers = customers.filter((c) => {
+    if (!search.trim()) return true;
+    const q = search.toLowerCase();
+    return (
+      c.name.toLowerCase().includes(q) || c.phone.toLowerCase().includes(q)
+    );
+  });
+
   return (
     <div className="space-y-5 animate-fade-in">
       <div>
-        <h1 className="text-xl font-semibold tracking-tight text-foreground">
+        <h1 className="text-2xl font-bold tracking-tight text-foreground">
           Khata / Udhaar Ledger
         </h1>
         <p className="text-sm text-muted-foreground">
@@ -90,41 +127,92 @@ export function KhataLedgerView({
         </p>
       </div>
 
+      {/* Top Summary Strip */}
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+        <div className="card-elevated rounded-xl border border-border bg-card p-4">
+          <div className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+            Total Receivable
+          </div>
+          <div className="mt-1.5 text-2xl font-bold tabular-nums text-foreground">
+            ₹{totalReceivable.toLocaleString("en-IN")}
+          </div>
+        </div>
+        <div className="card-elevated rounded-xl border border-border bg-card p-4">
+          <div className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+            Active Udhaar Customers
+          </div>
+          <div className="mt-1.5 text-2xl font-bold tabular-nums text-foreground">
+            {activeUdhaarCount}
+          </div>
+        </div>
+        <div className="card-elevated rounded-xl border border-border bg-card p-4">
+          <div className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+            Near Credit Limit
+          </div>
+          <div className="mt-1.5 text-2xl font-bold tabular-nums text-amber-700">
+            {nearLimitCount}
+          </div>
+        </div>
+      </div>
+
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
         {/* Customer List */}
-        <div className="rounded-xl border border-border bg-card lg:col-span-5">
-          <div className="border-b border-border px-4 py-3 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-            Customers ({customers.length})
+        <div className="card-elevated rounded-xl border border-border bg-card lg:col-span-5">
+          <div className="border-b border-border p-3">
+            <div className="relative">
+              <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" />
+              <input
+                type="text"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Search customer or phone..."
+                className="h-9 w-full rounded-lg border border-border bg-background pl-9 pr-3 text-sm text-foreground focus:border-primary focus:outline-none"
+              />
+            </div>
           </div>
+
           <div className="divide-y divide-border">
             {loading ? (
               <div className="p-6 text-center text-sm text-muted-foreground">
                 Loading customers...
               </div>
-            ) : customers.length === 0 ? (
+            ) : filteredCustomers.length === 0 ? (
               <div className="p-6 text-center text-sm text-muted-foreground">
                 <Users className="mx-auto mb-2 h-6 w-6" />
-                No customers yet.
+                No matching customers.
               </div>
             ) : (
-              customers.map((c) => (
-                <div
-                  key={c.id}
-                  onClick={() => selectCustomer(c)}
-                  className={`flex cursor-pointer items-center justify-between px-4 py-3 transition-colors hover:bg-muted/60 ${
-                    selected?.id === c.id ? "bg-muted" : ""
-                  }`}
-                >
-                  <div>
-                    <div className="font-medium text-foreground">{c.name}</div>
-                    <div className="text-xs text-muted-foreground">
-                      {c.phone || "No phone"}
+              filteredCustomers.map((c) => {
+                const initials = c.name
+                  .split(" ")
+                  .map((p) => p[0])
+                  .slice(0, 2)
+                  .join("")
+                  .toUpperCase();
+                return (
+                  <div
+                    key={c.id}
+                    onClick={() => selectCustomer(c)}
+                    className={`flex cursor-pointer items-center justify-between px-4 py-3 transition-colors hover:bg-muted/60 ${
+                      selected?.id === c.id ? "bg-muted" : ""
+                    }`}
+                  >
+                    <div className="flex items-center gap-3">
+                      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-emerald-50 text-xs font-bold text-primary">
+                        {initials}
+                      </span>
+                      <div>
+                        <div className="font-medium text-foreground">
+                          {c.name}
+                        </div>
+                        <div className="text-xs text-muted-foreground">
+                          {c.phone || "No phone"}
+                        </div>
+                      </div>
                     </div>
-                  </div>
-                  <div className="flex items-center gap-3">
                     <div className="text-right">
                       <div
-                        className={`text-sm font-semibold tabular-nums ${
+                        className={`text-sm font-bold tabular-nums ${
                           c.current_balance > 0
                             ? "text-amber-700"
                             : "text-emerald-700"
@@ -136,52 +224,51 @@ export function KhataLedgerView({
                         Limit ₹{c.credit_limit}
                       </div>
                     </div>
-                    {c.current_balance > 0 && (
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setSettleModal(c);
-                          setSettleAmount(String(c.current_balance));
-                        }}
-                        className="rounded-lg border border-border bg-card px-2.5 py-1.5 text-xs font-medium text-foreground hover:bg-muted"
-                      >
-                        Settle
-                      </button>
-                    )}
                   </div>
-                </div>
-              ))
+                );
+              })
             )}
           </div>
         </div>
 
         {/* Transaction Timeline */}
-        <div className="rounded-xl border border-border bg-card p-5 lg:col-span-7">
+        <div className="card-elevated rounded-xl border border-border bg-card p-5 lg:col-span-7">
           {selected ? (
             <>
-              <div className="flex items-center justify-between border-b border-border pb-3">
+              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border pb-4">
                 <div>
-                  <h2 className="text-base font-semibold text-foreground">
+                  <h2 className="text-base font-bold text-foreground">
                     {selected.name}
                   </h2>
                   <p className="text-xs text-muted-foreground">
-                    Outstanding Balance: ₹
-                    {selected.current_balance.toLocaleString("en-IN")}
+                    Outstanding Balance:{" "}
+                    <span className="font-semibold tabular-nums text-foreground">
+                      ₹{selected.current_balance.toLocaleString("en-IN")}
+                    </span>
                   </p>
                 </div>
                 {selected.current_balance > 0 && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setSettleModal(selected);
-                      setSettleAmount(String(selected.current_balance));
-                    }}
-                    className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-primary px-3.5 text-xs font-semibold text-white hover:bg-primary-hover"
-                  >
-                    <IndianRupee className="h-3.5 w-3.5" />
-                    Record Payment
-                  </button>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => sendWhatsAppReminder(selected)}
+                      className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-border bg-card px-3 text-xs font-medium text-foreground hover:bg-muted"
+                    >
+                      <MessageCircle className="h-3.5 w-3.5 text-emerald-600" />
+                      Send WhatsApp Reminder
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSettleModal(selected);
+                        setSettleAmount(String(selected.current_balance));
+                      }}
+                      className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-primary px-3.5 text-xs font-semibold text-white hover:bg-primary-hover"
+                    >
+                      <IndianRupee className="h-3.5 w-3.5" />
+                      Settle Amount
+                    </button>
+                  </div>
                 )}
               </div>
 
@@ -194,16 +281,27 @@ export function KhataLedgerView({
                   transactions.map((tx) => (
                     <div
                       key={tx.id}
-                      className="flex items-center justify-between py-2.5 text-sm"
+                      className="flex items-center justify-between py-3 text-sm"
                     >
-                      <div>
-                        <p className="font-medium text-foreground">{tx.note}</p>
-                        <p className="text-xs text-muted-foreground">
-                          {new Date(tx.created_at).toLocaleString("en-IN", {
-                            dateStyle: "medium",
-                            timeStyle: "short",
-                          })}
-                        </p>
+                      <div className="flex items-center gap-3">
+                        <span
+                          className={`h-2.5 w-2.5 rounded-full ${
+                            tx.type === "credit_payment"
+                              ? "bg-emerald-500"
+                              : "bg-amber-500"
+                          }`}
+                        />
+                        <div>
+                          <p className="font-medium text-foreground">
+                            {tx.note}
+                          </p>
+                          <p className="text-xs text-muted-foreground">
+                            {new Date(tx.created_at).toLocaleString("en-IN", {
+                              dateStyle: "medium",
+                              timeStyle: "short",
+                            })}
+                          </p>
+                        </div>
                       </div>
                       <div
                         className={`font-semibold tabular-nums ${
@@ -233,10 +331,10 @@ export function KhataLedgerView({
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
           <form
             onSubmit={handleSettle}
-            className="w-full max-w-md rounded-xl border border-border bg-card p-5 shadow-lg"
+            className="w-full max-w-md rounded-2xl border border-border bg-card p-6 shadow-xl"
           >
             <div className="flex items-center justify-between">
-              <h3 className="text-base font-semibold text-foreground">
+              <h3 className="text-base font-bold text-foreground">
                 Record Payment — {settleModal.name}
               </h3>
               <button
@@ -278,13 +376,13 @@ export function KhataLedgerView({
               <button
                 type="button"
                 onClick={() => setSettleModal(null)}
-                className="h-10 rounded-lg border border-border px-4 text-sm font-medium text-foreground hover:bg-muted"
+                className="h-10 rounded-xl border border-border px-4 text-sm font-medium text-foreground hover:bg-muted"
               >
                 Cancel
               </button>
               <button
                 type="submit"
-                className="h-10 rounded-lg bg-primary px-4 text-sm font-semibold text-white hover:bg-primary-hover"
+                className="h-10 rounded-xl bg-primary px-4 text-sm font-semibold text-white hover:bg-primary-hover"
               >
                 Save Payment
               </button>

@@ -60,8 +60,8 @@ export default function HomePage() {
         Skip to content
       </a>
 
-      <header className="sticky top-0 z-30 border-b border-border bg-card">
-        <div className="mx-auto flex h-14 w-full max-w-6xl items-center justify-between gap-3 px-4 sm:px-6">
+      <header className="sticky top-0 z-30 border-b border-border bg-white/80 backdrop-blur-md">
+        <div className="mx-auto flex h-16 w-full max-w-6xl items-center justify-between gap-3 px-4 sm:px-6">
           <button
             type="button"
             onClick={() => navigate("overview")}
@@ -69,10 +69,10 @@ export default function HomePage() {
           >
             <BrandMark className="h-8 w-8 shrink-0 text-primary" />
             <span className="text-left leading-none">
-              <span className="block text-[15px] font-semibold tracking-tight text-foreground">
+              <span className="block text-[15px] font-bold tracking-tight text-foreground">
                 VyapaarAI
               </span>
-              <span className="mt-1 block text-[11px] leading-none text-muted-foreground">
+              <span className="mt-1 block text-[11px] font-medium leading-none text-muted-foreground">
                 Bazaar Ledger
               </span>
             </span>
@@ -80,7 +80,7 @@ export default function HomePage() {
 
           <nav
             aria-label="Primary navigation"
-            className="hidden h-14 items-center gap-0.5 md:flex"
+            className="hidden items-center gap-1 rounded-xl bg-muted/80 p-1 md:flex"
           >
             {NAV_ITEMS.map((item) => {
               const Icon = item.icon;
@@ -91,24 +91,37 @@ export default function HomePage() {
                   type="button"
                   onClick={() => navigate(item.id)}
                   aria-current={isActive ? "page" : undefined}
-                  className={`relative inline-flex h-14 items-center gap-2 px-3.5 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary ${
+                  className={`inline-flex h-9 items-center gap-2 rounded-lg px-3.5 text-sm font-medium transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
                     isActive
-                      ? "text-foreground"
+                      ? "bg-card text-foreground shadow-sm"
                       : "text-muted-foreground hover:text-foreground"
                   }`}
                 >
-                  <Icon className="h-4 w-4" aria-hidden="true" />
-                  {item.label}
-                  <span
+                  <Icon
+                    className={`h-4 w-4 ${isActive ? "text-primary" : ""}`}
                     aria-hidden="true"
-                    className={`absolute inset-x-2.5 bottom-0 h-0.5 rounded-full bg-primary transition-opacity ${
-                      isActive ? "opacity-100" : "opacity-0"
-                    }`}
                   />
+                  {item.label}
                 </button>
               );
             })}
           </nav>
+
+          <div className="flex items-center gap-2.5">
+            <span className="hidden items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-[11px] font-medium text-emerald-800 sm:inline-flex">
+              <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+              Live Demo Mode
+            </span>
+            <button
+              type="button"
+              onClick={() => navigate("new-order")}
+              className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-primary px-3 text-xs font-semibold text-white shadow-sm transition-colors hover:bg-primary-hover"
+            >
+              <PlusCircle className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">New Order</span>
+              <span className="sm:hidden">New</span>
+            </button>
+          </div>
         </div>
       </header>
 

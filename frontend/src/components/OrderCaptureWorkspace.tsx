@@ -3,14 +3,17 @@
 import { useEffect, useState } from "react";
 import {
   AlertCircle,
+  Brain,
   CheckCircle2,
   FileText,
   Image as ImageIcon,
   Loader2,
+  MessageSquareText,
   Plus,
   Sparkles,
   Trash2,
   Upload,
+  X,
 } from "lucide-react";
 import { api } from "@/lib/api";
 import type {
@@ -37,7 +40,16 @@ interface OrderCaptureWorkspaceProps {
   onToast: (msg: string) => void;
 }
 
-const SAMPLE_TEXT = "2kg chini, 1 amul butter 100g, 5 maggi, 2 choti gold";
+const SAMPLE_ORDERS = [
+  {
+    label: "Daily Staples",
+    text: "2kg chini, 1 amul butter 100g, 5 maggi, 2 choti gold",
+  },
+  {
+    label: "Atta & Dairy",
+    text: "1 ashirwad 5kg, 2 500ml doodh, 1 fortune tel",
+  },
+];
 
 export function OrderCaptureWorkspace({
   onConfirmed,
@@ -46,6 +58,7 @@ export function OrderCaptureWorkspace({
   const [rawText, setRawText] = useState("");
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+  const [isDragging, setIsDragging] = useState(false);
   const [step, setStep] = useState<
     "idle" | "extracting" | "matching" | "review"
   >("idle");
@@ -78,6 +91,17 @@ export function OrderCaptureWorkspace({
       setPreviewUrl(URL.createObjectURL(file));
     } else {
       setPreviewUrl(null);
+    }
+  }
+
+  function handleDrop(e: React.DragEvent<HTMLLabelElement>) {
+    e.preventDefault();
+    setIsDragging(false);
+    const file = e.dataTransfer.files?.[0];
+    if (file && file.type.startsWith("image/")) {
+      handleFileChange(file);
+    } else if (file) {
+      onToast("Please upload a valid image file (PNG, JPG, WEBP).");
     }
   }
 
@@ -227,7 +251,7 @@ export function OrderCaptureWorkspace({
       <div className="space-y-5 animate-fade-in">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h1 className="text-xl font-semibold tracking-tight text-foreground">
+            <h1 className="text-2xl font-bold tracking-tight text-foreground">
               Verify &amp; Confirm Order
             </h1>
             <p className="text-sm text-muted-foreground">
@@ -237,7 +261,7 @@ export function OrderCaptureWorkspace({
           <button
             type="button"
             onClick={() => setStep("idle")}
-            className="h-10 rounded-lg border border-border bg-card px-3.5 text-sm font-medium text-foreground hover:bg-muted"
+            className="h-10 rounded-xl border border-border bg-card px-4 text-sm font-medium text-foreground transition-colors hover:bg-muted"
           >
             Start Over
           </button>
@@ -245,7 +269,7 @@ export function OrderCaptureWorkspace({
 
         <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
           {/* Left: Source Parchi / Text */}
-          <div className="rounded-xl border border-border bg-card p-5 lg:col-span-4">
+          <div className="card-elevated rounded-xl border border-border bg-card p-5 lg:col-span-4">
             <h2 className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
               {previewUrl ? (
                 <ImageIcon className="h-4 w-4 text-primary" />
@@ -264,13 +288,13 @@ export function OrderCaptureWorkspace({
                 />
               </div>
             )}
-            <div className="mt-3 rounded-lg bg-muted p-3 text-sm whitespace-pre-wrap text-foreground">
+            <div className="mt-3 whitespace-pre-wrap rounded-lg bg-muted p-3 text-sm text-foreground">
               {extractedText}
             </div>
           </div>
 
           {/* Right: Editable Ledger Table */}
-          <div className="rounded-xl border border-border bg-card p-5 lg:col-span-8">
+          <div className="card-elevated rounded-xl border border-border bg-card p-5 lg:col-span-8">
             <div className="flex items-center justify-between">
               <h2 className="text-sm font-semibold text-foreground">
                 Structured Ledger ({rows.length} items)
@@ -290,11 +314,11 @@ export function OrderCaptureWorkspace({
                 <thead>
                   <tr className="border-b border-border text-xs font-medium uppercase tracking-wider text-muted-foreground">
                     <th className="pb-2.5 pr-3">Catalog Match</th>
-                    <th className="pb-2.5 px-2 w-20">Qty</th>
-                    <th className="pb-2.5 px-2 w-20">Unit</th>
-                    <th className="pb-2.5 px-2 w-24">Rate (₹)</th>
-                    <th className="pb-2.5 px-2 w-24 text-right">Total</th>
-                    <th className="pb-2.5 pl-2 w-10"></th>
+                    <th className="w-20 px-2 pb-2.5">Qty</th>
+                    <th className="w-20 px-2 pb-2.5">Unit</th>
+                    <th className="w-24 px-2 pb-2.5">Rate (₹)</th>
+                    <th className="w-24 px-2 pb-2.5 text-right">Total</th>
+                    <th className="w-10 pb-2.5 pl-2"></th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border">
@@ -306,9 +330,7 @@ export function OrderCaptureWorkspace({
                     return (
                       <tr
                         key={idx}
-                        className={
-                          needsAttention ? "bg-amber-50/50" : undefined
-                        }
+                        className={needsAttention ? "bg-amber-50/50" : undefined}
                       >
                         <td className="py-2.5 pr-3">
                           <div className="flex items-center gap-2">
@@ -340,7 +362,7 @@ export function OrderCaptureWorkspace({
                             Raw: &ldquo;{row.raw_text}&rdquo;
                           </div>
                         </td>
-                        <td className="py-2.5 px-2">
+                        <td className="px-2 py-2.5">
                           <input
                             type="number"
                             min="0.1"
@@ -354,7 +376,7 @@ export function OrderCaptureWorkspace({
                             className="h-9 w-full rounded-lg border border-border bg-card px-2 text-sm tabular-nums focus:border-primary focus:outline-none"
                           />
                         </td>
-                        <td className="py-2.5 px-2">
+                        <td className="px-2 py-2.5">
                           <input
                             type="text"
                             value={row.unit}
@@ -364,7 +386,7 @@ export function OrderCaptureWorkspace({
                             className="h-9 w-full rounded-lg border border-border bg-card px-2 text-sm focus:border-primary focus:outline-none"
                           />
                         </td>
-                        <td className="py-2.5 px-2">
+                        <td className="px-2 py-2.5">
                           <input
                             type="number"
                             min="0"
@@ -378,7 +400,7 @@ export function OrderCaptureWorkspace({
                             className="h-9 w-full rounded-lg border border-border bg-card px-2 text-sm tabular-nums focus:border-primary focus:outline-none"
                           />
                         </td>
-                        <td className="py-2.5 px-2 text-right font-medium tabular-nums">
+                        <td className="px-2 py-2.5 text-right font-medium tabular-nums">
                           ₹{lineTotal.toFixed(2)}
                         </td>
                         <td className="py-2.5 pl-2 text-right">
@@ -460,7 +482,7 @@ export function OrderCaptureWorkspace({
                   type="button"
                   onClick={handleConfirm}
                   disabled={submitting}
-                  className="inline-flex h-11 items-center gap-2 rounded-lg bg-primary px-5 text-sm font-semibold text-white transition-colors hover:bg-primary-hover disabled:opacity-50"
+                  className="inline-flex h-11 items-center gap-2 rounded-xl bg-primary px-5 text-sm font-semibold text-white transition-colors hover:bg-primary-hover disabled:opacity-50"
                 >
                   {submitting ? (
                     <Loader2 className="h-4 w-4 animate-spin" />
@@ -477,108 +499,210 @@ export function OrderCaptureWorkspace({
     );
   }
 
+  const hasValidInput = Boolean(rawText.trim() || selectedFile);
+  const isProcessing = step === "extracting" || step === "matching";
+
   return (
-    <div className="space-y-5 animate-fade-in">
-      <div>
-        <h1 className="text-xl font-semibold tracking-tight text-foreground">
-          New Order Capture
-        </h1>
-        <p className="text-sm text-muted-foreground">
-          Paste a WhatsApp Hinglish order or upload a handwritten parchi photo.
-        </p>
-      </div>
-
-      <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
-        {/* Text Paste Card */}
-        <div className="rounded-xl border border-border bg-card p-5">
-          <div className="flex items-center justify-between">
-            <label
-              htmlFor="order-text"
-              className="text-sm font-semibold text-foreground"
-            >
-              WhatsApp / Hinglish Text
-            </label>
-            <button
-              type="button"
-              onClick={() => setRawText(SAMPLE_TEXT)}
-              className="text-xs font-medium text-primary hover:underline"
-            >
-              Use sample order
-            </button>
+    <div className="space-y-6 animate-fade-in">
+      {/* Compact Premium Page Header */}
+      <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+        <div className="space-y-1">
+          <div className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-xs font-medium text-primary">
+            <Sparkles className="h-3 w-3" />
+            AI-Powered Order Capture
           </div>
-          <textarea
-            id="order-text"
-            rows={5}
-            value={rawText}
-            onChange={(e) => setRawText(e.target.value)}
-            placeholder="e.g., 2kg chini, 1 amul butter 100g, 5 maggi, 2 choti gold"
-            className="mt-3 w-full rounded-lg border border-border bg-background p-3 text-sm text-foreground placeholder:text-muted-foreground focus:border-primary focus:outline-none"
-          />
-        </div>
-
-        {/* Image Upload Card */}
-        <div className="rounded-xl border border-border bg-card p-5">
-          <span className="text-sm font-semibold text-foreground">
-            Handwritten Parchi / Screenshot
-          </span>
-          <label className="mt-3 flex h-36 cursor-pointer flex-col items-center justify-center rounded-lg border-2 border-dashed border-border bg-background p-4 text-center transition-colors hover:border-primary/50">
-            <Upload className="h-6 w-6 text-muted-foreground" />
-            <span className="mt-2 text-sm font-medium text-foreground">
-              {selectedFile
-                ? selectedFile.name
-                : "Click to upload or capture parchi"}
-            </span>
-            <span className="mt-1 text-xs text-muted-foreground">
-              PNG, JPG up to 10MB
-            </span>
-            <input
-              type="file"
-              accept="image/*"
-              capture="environment"
-              className="sr-only"
-              onChange={(e) =>
-                handleFileChange(e.target.files?.[0] ?? null)
-              }
-            />
-          </label>
+          <h1 className="text-2xl font-bold tracking-tight text-foreground">
+            New Order Capture
+          </h1>
+          <p className="text-sm text-muted-foreground">
+            Convert informal WhatsApp Hinglish messages or handwritten parchi
+            photos into verified bills.
+          </p>
         </div>
       </div>
 
-      {/* Action Bar */}
-      <div className="flex items-center justify-between rounded-xl border border-border bg-card p-4">
-        <div className="flex items-center gap-2.5 text-sm text-muted-foreground">
-          {step === "extracting" && (
-            <>
-              <Loader2 className="h-4 w-4 animate-spin text-primary" />
-              <span>Extracting text...</span>
-            </>
+      {/* Balanced 2-Column Input Grid */}
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
+        {/* WhatsApp / Hinglish Text Input Card */}
+        <div className="card-elevated flex flex-col justify-between rounded-xl border border-border bg-card p-5">
+          <div>
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2.5">
+                <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-50 text-primary">
+                  <MessageSquareText className="h-4 w-4" />
+                </span>
+                <div>
+                  <label
+                    htmlFor="order-text"
+                    className="block text-sm font-semibold text-foreground"
+                  >
+                    WhatsApp / Hinglish Text
+                  </label>
+                  <span className="text-xs text-muted-foreground">
+                    Paste customer chat or type shorthand items
+                  </span>
+                </div>
+              </div>
+              {rawText && (
+                <button
+                  type="button"
+                  onClick={() => setRawText("")}
+                  className="text-xs font-medium text-muted-foreground hover:text-foreground"
+                >
+                  Clear
+                </button>
+              )}
+            </div>
+
+            <textarea
+              id="order-text"
+              rows={6}
+              value={rawText}
+              onChange={(e) => setRawText(e.target.value)}
+              placeholder="e.g., 2kg chini, 1 amul butter 100g, 5 maggi, 2 choti gold"
+              className="mt-4 w-full rounded-xl border border-border bg-background p-3.5 text-sm leading-relaxed text-foreground placeholder:text-muted-foreground transition-colors focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/15"
+            />
+          </div>
+
+          {/* Clickable Sample Order Chips */}
+          <div className="mt-3 flex flex-wrap items-center gap-2">
+            <span className="text-xs font-medium text-muted-foreground">
+              Try sample:
+            </span>
+            {SAMPLE_ORDERS.map((sample) => (
+              <button
+                key={sample.label}
+                type="button"
+                onClick={() => setRawText(sample.text)}
+                className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50/70 px-3 py-1 text-xs font-medium text-primary transition-colors hover:bg-emerald-100/80"
+              >
+                <Sparkles className="h-3 w-3" />
+                {sample.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {/* Handwritten Parchi / Screenshot Upload Card */}
+        <div className="card-elevated flex flex-col justify-between rounded-xl border border-border bg-card p-5">
+          <div className="flex items-center gap-2.5">
+            <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-muted text-foreground">
+              <ImageIcon className="h-4 w-4" />
+            </span>
+            <div>
+              <span className="block text-sm font-semibold text-foreground">
+                Handwritten Parchi / Screenshot
+              </span>
+              <span className="text-xs text-muted-foreground">
+                Drag &amp; drop or capture a photo of the paper bill
+              </span>
+            </div>
+          </div>
+
+          {selectedFile && previewUrl ? (
+            <div className="mt-4 flex flex-col gap-3 rounded-xl border border-emerald-200 bg-emerald-50/40 p-3.5">
+              <div className="flex items-center justify-between gap-3">
+                <div className="flex min-w-0 items-center gap-3">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={previewUrl}
+                    alt="Parchi preview"
+                    className="h-14 w-14 shrink-0 rounded-lg border border-border bg-card object-cover"
+                  />
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-medium text-foreground">
+                      {selectedFile.name}
+                    </p>
+                    <p className="text-xs tabular-nums text-muted-foreground">
+                      {(selectedFile.size / 1024).toFixed(1)} KB · Ready for OCR
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => handleFileChange(null)}
+                  className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-border bg-card text-muted-foreground hover:text-destructive"
+                  title="Remove image"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+            </div>
+          ) : (
+            <label
+              onDragOver={(e) => {
+                e.preventDefault();
+                setIsDragging(true);
+              }}
+              onDragLeave={() => setIsDragging(false)}
+              onDrop={handleDrop}
+              className={`mt-4 flex flex-1 min-h-[164px] cursor-pointer flex-col items-center justify-center rounded-xl border-2 border-dashed p-5 text-center transition-colors ${
+                isDragging
+                  ? "border-primary bg-emerald-50/50"
+                  : "border-border bg-background hover:border-primary/50"
+              }`}
+            >
+              <span className="flex h-10 w-10 items-center justify-center rounded-full bg-card shadow-sm">
+                <Upload className="h-5 w-5 text-primary" />
+              </span>
+              <span className="mt-3 text-sm font-medium text-foreground">
+                Drop parchi image here, or click to browse
+              </span>
+              <span className="mt-1 text-xs text-muted-foreground">
+                Supports PNG, JPG, WEBP up to 10MB
+              </span>
+              <input
+                type="file"
+                accept="image/*"
+                capture="environment"
+                className="sr-only"
+                onChange={(e) =>
+                  handleFileChange(e.target.files?.[0] ?? null)
+                }
+              />
+            </label>
           )}
-          {step === "matching" && (
-            <>
-              <Loader2 className="h-4 w-4 animate-spin text-primary" />
-              <span>Matching Merchant Memory...</span>
-            </>
-          )}
-          {step === "idle" && (
-            <>
-              <Sparkles className="h-4 w-4 text-primary" />
-              <span>Ready to parse with Merchant Memory</span>
-            </>
-          )}
+        </div>
+      </div>
+
+      {/* AI Merchant Memory & Primary Action Bar */}
+      <div className="card-elevated flex flex-col gap-4 rounded-xl border border-emerald-200/80 bg-gradient-to-r from-emerald-50/60 via-card to-card p-4 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex items-start gap-3 sm:items-center">
+          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
+            {isProcessing ? (
+              <Loader2 className="h-4 w-4 animate-spin" />
+            ) : (
+              <Brain className="h-4 w-4" />
+            )}
+          </span>
+          <div>
+            <div className="text-sm font-semibold text-foreground">
+              {step === "extracting"
+                ? "Extracting order items..."
+                : step === "matching"
+                ? "Matching against Merchant Memory..."
+                : "AI Merchant Memory Active"}
+            </div>
+            <p className="text-xs text-muted-foreground">
+              {isProcessing
+                ? "Resolving quantities, units, and catalog SKUs."
+                : "Previously learned Hinglish aliases automatically map to your store catalog."}
+            </p>
+          </div>
         </div>
 
         <button
           type="button"
           onClick={handleExtract}
-          disabled={step === "extracting" || step === "matching"}
-          className="inline-flex h-11 items-center gap-2 rounded-lg bg-primary px-5 text-sm font-semibold text-white transition-colors hover:bg-primary-hover disabled:opacity-50"
+          disabled={!hasValidInput || isProcessing}
+          className="inline-flex h-11 shrink-0 items-center justify-center gap-2 rounded-xl bg-primary px-6 text-sm font-semibold text-white shadow-sm transition-all hover:bg-primary-hover active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-50"
         >
-          {step === "extracting" || step === "matching" ? (
+          {isProcessing ? (
             <Loader2 className="h-4 w-4 animate-spin" />
           ) : (
             <Sparkles className="h-4 w-4" />
           )}
-          Parse Order
+          {isProcessing ? "Parsing..." : "Parse Order"}
         </button>
       </div>
     </div>
