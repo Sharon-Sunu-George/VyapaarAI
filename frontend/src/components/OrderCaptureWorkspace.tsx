@@ -162,9 +162,10 @@ export function OrderCaptureWorkspace({
       });
 
       const rawBody = await aiRes.text();
-      let aiData: Record<string, unknown> = {};
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      let aiData: any = {};
       try {
-        aiData = JSON.parse(rawBody) as Record<string, unknown>;
+        aiData = JSON.parse(rawBody);
       } catch {
         throw new Error(
           `AI extraction failed (${aiRes.status}): ${rawBody.slice(0, 120)}`,
