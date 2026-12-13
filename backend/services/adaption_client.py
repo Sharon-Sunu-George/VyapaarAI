@@ -1,3 +1,4 @@
+import base64
 import json
 import logging
 import os
@@ -314,3 +315,50 @@ def extract_order_with_adaption(raw_text: str) -> tuple[list[dict], str]:
     except (Exception, ValidationError) as exc:
         logger.warning("Adaption API extraction failed (%s); using regex fallback.", exc)
         return _regex_fallback_parse(raw_text), "fallback"
+
+
+def extract_image_with_gemini(
+    file_bytes: bytes, mime_type: str = "image/jpeg"
+) -> tuple[str, list[dict], str]:
+    """
+    Uses Gemini Vision to read a handwritten bill/parchi image and extract items.
+    Returns (extracted_text, items, source).
+    """
+    gemini_key = (os.getenv("GEMINI_API_KEY") or os.getenv("gemini_api_key") or "").strip()
+    if not gemini_key:
+        logger.warning("GEMINI_API_KEY not configured; cannot run Gemini Vision.")
+        return "Image uploaded (Gemini API key not configured)", _regex_fallback_parse("1 item"), "fallback"
+
+    b64 = base64.b64encode(file_bytes).decode("utf-8")
+    prompt = (
+        "Read this handwritten Indian kirana shopping list or bill image.\n"
+        "Return ONLY a JSON object with two keys:\n"
+        '1. "extracted_text": string (the raw text transcribed from the image)\n'
+        '2. "items": array of {"raw_name": string, "quantity": number, "unit": string}\n'
+    )
+    try:
+        url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key={gemini_key}"
+        resp = httpx.post(
+            url,
+            json={
+                "contents": [
+                    {
+                        "parts": [
+                            {"text": prompt},
+                            {"inline_data": {"mime_type": mime_type, "data": b64}},
+                        ]
+                    }
+                ]
+            },
+            timeout=30.0,
+        )
+        resp.raise_for_status()
+        output_text = resp.json()["candidates"][0]["content"]["parts"][0]["text"]
+        cleaned = _strip_code_fences(output_text)
+        data = json.loads(cleaned)
+        extracted_text = str(data.get("extracted_text") or "").strip() or "Handwritten bill"
+        items = _parse_model_output(json.dumps(data.get("items", [])), extracted_text)
+        return extracted_text, items, "gemini_vision"
+    except (Exception, ValidationError) as exc:
+        logger.warning("Gemini Vision failed (%s); using fallback.", exc)
+        return "Could not read image clearly", _regex_fallback_parse("1 item"), "fallback"

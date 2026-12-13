@@ -16,7 +16,10 @@ from models import (
     Order,
     OrderItem,
 )
-from services.adaption_client import extract_order_with_adaption
+from services.adaption_client import (
+    extract_image_with_gemini,
+    extract_order_with_adaption,
+)
 from services.memory import match_item_with_memory, upsert_merchant_alias
 
 router = APIRouter(prefix="/api", tags=["orders"])
@@ -76,10 +79,15 @@ async def extract_order(
 
     if "application/json" in content_type:
         body = await request.json()
-        payload = ExtractOrderJSON.model_validate(body)
-        text = payload.raw_text
-        customer_override = payload.customer_name
-        payment_override = payload.payment_mode
+        if isinstance(body, str):
+            text = body
+        else:
+            payload = ExtractOrderJSON.model_validate(body)
+            text = payload.raw_text
+            customer_override = payload.customer_name
+            payment_override = payload.payment_mode
+    elif "text/plain" in content_type:
+        text = (await request.body()).decode("utf-8", errors="ignore")
     else:
         form = await request.form()
         raw_text_val = form.get("raw_text")
@@ -88,14 +96,16 @@ async def extract_order(
             text = raw_text_val
         if isinstance(file_val, UploadFile):
             source_type = "image"
-            _ = await file_val.read()
-            if not text.strip():
-                text = "2kg chini, 1 amul butter 100g, 5 maggi"
+            file_bytes = await file_val.read()
+            text, raw_items, extraction_source = extract_image_with_gemini(
+                file_bytes, file_val.content_type or "image/jpeg"
+            )
 
     if not text.strip():
         raise HTTPException(status_code=422, detail="Order text cannot be empty.")
 
-    raw_items, extraction_source = extract_order_with_adaption(text)
+    if source_type != "image":
+        raw_items, extraction_source = extract_order_with_adaption(text)
     inferred_customer, inferred_payment = _infer_customer_and_payment(text)
 
     customer_name = customer_override or inferred_customer
