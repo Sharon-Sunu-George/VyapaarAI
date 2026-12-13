@@ -7,10 +7,14 @@
     },
     "backend": {
       "root": "backend/",
-      "entrypoint": "app.main:app"
+      "entrypoint": "main:app"
     }
   },
   "rewrites": [
+    {
+      "source": "/api/ai/(.*)",
+      "destination": { "service": "frontend" }
+    },
     {
       "source": "/api/(.*)",
       "destination": { "service": "backend" }
