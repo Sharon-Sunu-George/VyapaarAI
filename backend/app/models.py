@@ -2,7 +2,7 @@ from datetime import datetime, timezone
 from typing import Optional
 
 from sqlalchemy import (
-    CheckConstraint,
+    Boolean,
     DateTime,
     Float,
     ForeignKey,
@@ -19,54 +19,129 @@ def utc_now() -> datetime:
     return datetime.now(timezone.utc)
 
 
-class Order(Base):
-    __tablename__ = "orders"
-    __table_args__ = (
-        CheckConstraint("source_type IN ('text', 'image')"),
-        CheckConstraint("payment_status IN ('paid', 'pending')"),
+class MerchantProfile(Base):
+    __tablename__ = "merchant_profiles"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    shop_name: Mapped[str] = mapped_column(String(160), nullable=False)
+    owner_name: Mapped[str] = mapped_column(String(120), nullable=False)
+    upi_id: Mapped[str] = mapped_column(String(120), nullable=False)
+    gstin: Mapped[Optional[str]] = mapped_column(String(32), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
+
+
+class InventoryItem(Base):
+    __tablename__ = "inventory_items"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    sku: Mapped[str] = mapped_column(String(64), unique=True, index=True, nullable=False)
+    canonical_name: Mapped[str] = mapped_column(String(200), index=True, nullable=False)
+    category: Mapped[str] = mapped_column(String(80), default="General", nullable=False)
+    unit: Mapped[str] = mapped_column(String(24), default="pcs", nullable=False)
+    unit_price: Mapped[float] = mapped_column(Float, default=0.0, nullable=False)
+    stock_qty: Mapped[float] = mapped_column(Float, default=0.0, nullable=False)
+    low_stock_threshold: Mapped[float] = mapped_column(Float, default=5.0, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utc_now, onupdate=utc_now
     )
 
-    id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
-    customer_name: Mapped[str] = mapped_column(
-        String, nullable=False, default="Walk-in Customer"
+    aliases: Mapped[list["MerchantAlias"]] = relationship(
+        "MerchantAlias", back_populates="inventory_item", cascade="all, delete-orphan"
     )
-    raw_input: Mapped[str] = mapped_column(Text, nullable=False)
-    source_type: Mapped[str] = mapped_column(String, nullable=False)
-    payment_status: Mapped[str] = mapped_column(String, nullable=False)
-    notes: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
-    created_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), nullable=False, default=utc_now
+
+
+class MerchantAlias(Base):
+    __tablename__ = "merchant_aliases"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    raw_alias: Mapped[str] = mapped_column(String(200), unique=True, index=True, nullable=False)
+    inventory_item_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("inventory_items.id", ondelete="CASCADE"), nullable=False
     )
+    confidence_score: Mapped[float] = mapped_column(Float, default=0.90, nullable=False)
+    usage_count: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
+    last_used_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
+
+    inventory_item: Mapped["InventoryItem"] = relationship(
+        "InventoryItem", back_populates="aliases"
+    )
+
+
+class Customer(Base):
+    __tablename__ = "customers"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    name: Mapped[str] = mapped_column(String(160), index=True, nullable=False)
+    phone: Mapped[str] = mapped_column(String(32), default="", nullable=False)
+    current_balance: Mapped[float] = mapped_column(Float, default=0.0, nullable=False)
+    credit_limit: Mapped[float] = mapped_column(Float, default=5000.0, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utc_now, onupdate=utc_now
+    )
+
+    orders: Mapped[list["Order"]] = relationship("Order", back_populates="customer")
+    transactions: Mapped[list["LedgerTransaction"]] = relationship(
+        "LedgerTransaction", back_populates="customer", cascade="all, delete-orphan"
+    )
+
+
+class Order(Base):
+    __tablename__ = "orders"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    order_number: Mapped[str] = mapped_column(String(40), unique=True, index=True, nullable=False)
+    customer_id: Mapped[Optional[int]] = mapped_column(
+        Integer, ForeignKey("customers.id", ondelete="SET NULL"), nullable=True
+    )
+    source_type: Mapped[str] = mapped_column(String(32), default="text_paste", nullable=False)
+    raw_input_ref: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    status: Mapped[str] = mapped_column(String(32), default="pending_review", index=True, nullable=False)
+    payment_mode: Mapped[str] = mapped_column(String(24), default="cash", nullable=False)
+    total_amount: Mapped[float] = mapped_column(Float, default=0.0, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
+
+    customer: Mapped[Optional["Customer"]] = relationship("Customer", back_populates="orders")
     items: Mapped[list["OrderItem"]] = relationship(
-        back_populates="order", cascade="all, delete-orphan"
+        "OrderItem", back_populates="order", cascade="all, delete-orphan"
     )
 
 
 class OrderItem(Base):
     __tablename__ = "order_items"
-    __table_args__ = (
-        CheckConstraint("confidence IN ('confirmed', 'ambiguous')"),
-    )
 
-    id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     order_id: Mapped[int] = mapped_column(
-        ForeignKey("orders.id"), nullable=False, index=True
+        Integer, ForeignKey("orders.id", ondelete="CASCADE"), nullable=False
     )
-    raw_term: Mapped[str] = mapped_column(String, nullable=False)
-    product_name: Mapped[str] = mapped_column(String, nullable=False)
-    quantity: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
-    unit: Mapped[Optional[str]] = mapped_column(String, nullable=True)
-    confidence: Mapped[str] = mapped_column(String, nullable=False)
-    order: Mapped[Order] = relationship(back_populates="items")
-
-
-class ProductAlias(Base):
-    __tablename__ = "product_aliases"
-
-    id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
-    alias_term: Mapped[str] = mapped_column(String, nullable=False, unique=True)
-    canonical_name: Mapped[str] = mapped_column(String, nullable=False)
-    usage_count: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
-    updated_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), nullable=False, default=utc_now, onupdate=utc_now
+    raw_text: Mapped[str] = mapped_column(String(240), nullable=False)
+    inventory_item_id: Mapped[Optional[int]] = mapped_column(
+        Integer, ForeignKey("inventory_items.id", ondelete="SET NULL"), nullable=True
     )
+    matched_name: Mapped[str] = mapped_column(String(200), nullable=False)
+    quantity: Mapped[float] = mapped_column(Float, default=1.0, nullable=False)
+    unit: Mapped[str] = mapped_column(String(24), default="pcs", nullable=False)
+    unit_price: Mapped[float] = mapped_column(Float, default=0.0, nullable=False)
+    line_total: Mapped[float] = mapped_column(Float, default=0.0, nullable=False)
+    confidence: Mapped[str] = mapped_column(String(16), default="medium", nullable=False)
+    was_corrected: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+
+    order: Mapped["Order"] = relationship("Order", back_populates="items")
+    inventory_item: Mapped[Optional["InventoryItem"]] = relationship("InventoryItem")
+
+
+class LedgerTransaction(Base):
+    __tablename__ = "ledger_transactions"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    customer_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("customers.id", ondelete="CASCADE"), nullable=False
+    )
+    order_id: Mapped[Optional[int]] = mapped_column(
+        Integer, ForeignKey("orders.id", ondelete="SET NULL"), nullable=True
+    )
+    type: Mapped[str] = mapped_column(String(24), nullable=False)  # debit_order | credit_payment
+    amount: Mapped[float] = mapped_column(Float, nullable=False)
+    note: Mapped[str] = mapped_column(String(240), default="", nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
+
+    customer: Mapped["Customer"] = relationship("Customer", back_populates="transactions")

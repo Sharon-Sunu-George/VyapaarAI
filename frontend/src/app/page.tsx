@@ -5,28 +5,32 @@ import {
   BookOpen,
   CheckCircle2,
   ClipboardList,
+  LayoutGrid,
   PlusCircle,
+  Users,
 } from "lucide-react";
+import { BentoDashboard } from "@/components/BentoDashboard";
 import { BrandMark } from "@/components/BrandMark";
-import { MemorySection } from "@/components/MemorySection";
-import { OrderWorkflow } from "@/components/OrderWorkflow";
-import { OrdersSection } from "@/components/OrdersSection";
-import { cn } from "@/lib/format";
-import type { LedgerFilter, WorkspaceTab } from "@/types/vyapaar";
+import { InventoryMemoryView } from "@/components/InventoryMemoryView";
+import { KhataLedgerView } from "@/components/KhataLedgerView";
+import { OrderCaptureWorkspace } from "@/components/OrderCaptureWorkspace";
+import { OrdersHistoryView } from "@/components/OrdersHistoryView";
+import type { WorkspaceTab } from "@/types/vyapaar";
 
 const NAV_ITEMS: {
   id: WorkspaceTab;
   label: string;
   icon: typeof PlusCircle;
 }[] = [
+  { id: "overview", label: "Overview", icon: LayoutGrid },
   { id: "new-order", label: "New Order", icon: PlusCircle },
   { id: "orders", label: "Orders", icon: ClipboardList },
-  { id: "memory", label: "Memory", icon: BookOpen },
+  { id: "inventory", label: "Inventory", icon: BookOpen },
+  { id: "khata", label: "Khata", icon: Users },
 ];
 
 export default function HomePage() {
-  const [activeTab, setActiveTab] = useState<WorkspaceTab>("new-order");
-  const [ordersFilter, setOrdersFilter] = useState<LedgerFilter>("all");
+  const [activeTab, setActiveTab] = useState<WorkspaceTab>("overview");
   const [refreshKey, setRefreshKey] = useState(0);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
@@ -36,17 +40,15 @@ export default function HomePage() {
     return () => window.clearTimeout(timer);
   }, [toastMessage]);
 
-  function navigate(tab: WorkspaceTab, filter?: LedgerFilter) {
+  function navigate(tab: WorkspaceTab) {
     setActiveTab(tab);
-    if (tab === "orders" && filter) {
-      setOrdersFilter(filter);
-    }
     window.scrollTo({ top: 0, behavior: "auto" });
   }
 
-  function handleConfirmed() {
+  function handleConfirmed(msg: string) {
     setRefreshKey((key) => key + 1);
-    setToastMessage("Order saved to your ledger.");
+    setToastMessage(msg);
+    navigate("overview");
   }
 
   return (
@@ -62,7 +64,7 @@ export default function HomePage() {
         <div className="mx-auto flex h-14 w-full max-w-6xl items-center justify-between gap-3 px-4 sm:px-6">
           <button
             type="button"
-            onClick={() => navigate("new-order")}
+            onClick={() => navigate("overview")}
             className="flex h-11 items-center gap-2.5 rounded-lg pr-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
           >
             <BrandMark className="h-8 w-8 shrink-0 text-primary" />
@@ -71,7 +73,7 @@ export default function HomePage() {
                 VyapaarAI
               </span>
               <span className="mt-1 block text-[11px] leading-none text-muted-foreground">
-                Kirana order book
+                Bazaar Ledger
               </span>
             </span>
           </button>
@@ -89,21 +91,19 @@ export default function HomePage() {
                   type="button"
                   onClick={() => navigate(item.id)}
                   aria-current={isActive ? "page" : undefined}
-                  className={cn(
-                    "relative inline-flex h-14 items-center gap-2 px-3.5 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary",
+                  className={`relative inline-flex h-14 items-center gap-2 px-3.5 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary ${
                     isActive
                       ? "text-foreground"
-                      : "text-muted-foreground hover:text-foreground",
-                  )}
+                      : "text-muted-foreground hover:text-foreground"
+                  }`}
                 >
                   <Icon className="h-4 w-4" aria-hidden="true" />
                   {item.label}
                   <span
                     aria-hidden="true"
-                    className={cn(
-                      "absolute inset-x-2.5 bottom-0 h-0.5 rounded-full bg-primary transition-opacity",
-                      isActive ? "opacity-100" : "opacity-0",
-                    )}
+                    className={`absolute inset-x-2.5 bottom-0 h-0.5 rounded-full bg-primary transition-opacity ${
+                      isActive ? "opacity-100" : "opacity-0"
+                    }`}
                   />
                 </button>
               );
@@ -116,80 +116,73 @@ export default function HomePage() {
         id="main-content"
         className="mx-auto w-full max-w-6xl flex-1 px-4 pb-28 pt-6 sm:px-6 md:pb-12"
       >
-        {activeTab === "new-order" ? (
-          <OrderWorkflow
+        {activeTab === "overview" && (
+          <BentoDashboard
             refreshKey={refreshKey}
             onNavigate={navigate}
+            onToast={setToastMessage}
+          />
+        )}
+        {activeTab === "new-order" && (
+          <OrderCaptureWorkspace
             onConfirmed={handleConfirmed}
+            onToast={setToastMessage}
           />
-        ) : null}
-
-        {activeTab === "orders" ? (
-          <OrdersSection
+        )}
+        {activeTab === "orders" && (
+          <OrdersHistoryView
             refreshKey={refreshKey}
-            filter={ordersFilter}
-            onFilterChange={setOrdersFilter}
-            onNavigate={navigate}
+            onToast={setToastMessage}
           />
-        ) : null}
-
-        {activeTab === "memory" ? (
-          <MemorySection refreshKey={refreshKey} onNavigate={navigate} />
-        ) : null}
+        )}
+        {activeTab === "inventory" && (
+          <InventoryMemoryView
+            refreshKey={refreshKey}
+            onToast={setToastMessage}
+          />
+        )}
+        {activeTab === "khata" && (
+          <KhataLedgerView
+            refreshKey={refreshKey}
+            onToast={setToastMessage}
+          />
+        )}
       </main>
 
+      {/* Mobile Bottom Navigation */}
       <nav
         aria-label="Mobile navigation"
-        className="fixed inset-x-0 bottom-0 z-30 border-t border-border bg-card pb-[env(safe-area-inset-bottom)] md:hidden"
+        className="safe-bottom fixed inset-x-0 bottom-0 z-30 flex border-t border-border bg-card md:hidden"
       >
-        <div className="grid grid-cols-3">
-          {NAV_ITEMS.map((item) => {
-            const Icon = item.icon;
-            const isActive = activeTab === item.id;
-            return (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => navigate(item.id)}
-                aria-current={isActive ? "page" : undefined}
-                className={cn(
-                  "relative flex h-16 flex-col items-center justify-center gap-1 text-[11px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary",
-                  isActive
-                    ? "text-primary"
-                    : "text-muted-foreground hover:text-foreground",
-                )}
-              >
-                <span
-                  aria-hidden="true"
-                  className={cn(
-                    "absolute inset-x-6 top-0 h-0.5 rounded-full bg-primary transition-opacity",
-                    isActive ? "opacity-100" : "opacity-0",
-                  )}
-                />
-                <Icon className="h-5 w-5" aria-hidden="true" />
-                <span>{item.label}</span>
-              </button>
-            );
-          })}
-        </div>
+        {NAV_ITEMS.map((item) => {
+          const Icon = item.icon;
+          const isActive = activeTab === item.id;
+          return (
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => navigate(item.id)}
+              className={`flex flex-1 flex-col items-center justify-center gap-1 py-2.5 text-[11px] font-medium ${
+                isActive ? "text-primary" : "text-muted-foreground"
+              }`}
+            >
+              <Icon className="h-4 w-4" />
+              <span>{item.label}</span>
+            </button>
+          );
+        })}
       </nav>
 
-      <div
-        role="status"
-        aria-live="polite"
-        aria-atomic="true"
-        className="pointer-events-none fixed inset-x-4 bottom-24 z-50 mx-auto max-w-sm md:inset-x-auto md:bottom-6 md:right-6 md:mx-0"
-      >
-        {toastMessage ? (
-          <div className="pointer-events-auto flex items-center gap-2.5 rounded-xl border border-border bg-card px-4 py-3 text-sm font-medium text-foreground shadow-lg animate-fade-in">
-            <CheckCircle2
-              className="h-4 w-4 shrink-0 text-success"
-              aria-hidden="true"
-            />
-            <span>{toastMessage}</span>
-          </div>
-        ) : null}
-      </div>
+      {/* Toast Notification */}
+      {toastMessage && (
+        <div
+          role="status"
+          className="fixed bottom-20 right-4 z-50 flex items-center gap-2 rounded-lg border border-border bg-card px-4 py-3 text-sm font-medium text-foreground shadow-lg md:bottom-6"
+        >
+          <CheckCircle2 className="h-4 w-4 shrink-0 text-primary" />
+          <span>{toastMessage}</span>
+        </div>
+      )}
     </div>
   );
 }
