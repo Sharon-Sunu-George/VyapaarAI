@@ -4,6 +4,7 @@ import os
 import re
 from typing import Optional
 
+import httpx
 from adaption import Adaption
 from dotenv import load_dotenv
 from pydantic import BaseModel, Field, ValidationError
@@ -36,12 +37,140 @@ Return ONLY a strict JSON array of objects, with no extra text or explanation.
 Each object must have exactly these keys:
 - "raw_name": string (product name, e.g. "chini", "amul butter 100g", "maggi")
 - "quantity": number (float, default 1.0 if not specified)
-- "unit": string (e.g. "kg", "g", "L", "ml", "packet", "piece", "dozen", "bori", "peti")
+- "unit": string, exactly one of: "kg", "g", "L", "ml", "packet", "piece", "dozen", "bori", "peti"
+
+Rules:
+1. A pack or size modifier belongs to the product, so keep it inside "raw_name" exactly as written:
+   "1 amul butter 100g" -> {"raw_name": "amul butter 100g", "quantity": 1.0, "unit": "packet"}.
+   A size such as "100g", "500 ml" or "1L" is part of the pack name, and is NEVER the quantity or the unit.
+2. Only a count or measure written BEFORE the product name is the quantity:
+   "2kg chini" -> {"raw_name": "chini", "quantity": 2.0, "unit": "kg"}.
+3. Use singular unit names: "packet" never "packets", "piece" never "pieces", "dozen" never "dozens".
+4. Never invent a size or a unit that is not in the text; default to 1.0 and "piece".
 
 Understand English, Hinglish, and Kannada transliterations (e.g. "eradu pkt" = 2 packet, "onduvare kg" = 1.5 kg).
 Example output:
-[{"raw_name": "chini", "quantity": 2.0, "unit": "kg"}, {"raw_name": "amul butter 100g", "quantity": 1.0, "unit": "packet"}]
+[{"raw_name": "chini", "quantity": 2.0, "unit": "kg"}, {"raw_name": "amul butter 100g", "quantity": 1.0, "unit": "packet"}, {"raw_name": "maggi", "quantity": 5.0, "unit": "packet"}]
 """
+
+# Canonical unit vocabulary, matching _regex_fallback_parse and the inventory model.
+_UNIT_ALIASES = {
+    "kg": "kg",
+    "kgs": "kg",
+    "kilo": "kg",
+    "kilos": "kg",
+    "kilogram": "kg",
+    "kilograms": "kg",
+    "g": "g",
+    "gm": "g",
+    "gms": "g",
+    "gram": "g",
+    "grams": "g",
+    "l": "L",
+    "lt": "L",
+    "ltr": "L",
+    "ltrs": "L",
+    "litre": "L",
+    "litres": "L",
+    "liter": "L",
+    "liters": "L",
+    "ml": "ml",
+    "mls": "ml",
+    "millilitre": "ml",
+    "millilitres": "ml",
+    "milliliter": "ml",
+    "milliliters": "ml",
+    "packet": "packet",
+    "packets": "packet",
+    "pkt": "packet",
+    "pkts": "packet",
+    "pack": "packet",
+    "packs": "packet",
+    "pouch": "packet",
+    "pouches": "packet",
+    "sachet": "packet",
+    "sachets": "packet",
+    "piece": "piece",
+    "pieces": "piece",
+    "pc": "piece",
+    "pcs": "piece",
+    "nos": "piece",
+    "no": "piece",
+    "unit": "piece",
+    "units": "piece",
+    "each": "piece",
+    "dozen": "dozen",
+    "dozens": "dozen",
+    "dzn": "dozen",
+    "bori": "bori",
+    "boris": "bori",
+    "bag": "bori",
+    "bags": "bori",
+    "peti": "peti",
+    "petis": "peti",
+    "box": "peti",
+    "boxes": "peti",
+    "crate": "peti",
+    "crates": "peti",
+}
+
+# Units that describe a bulk measure. Seeing one of these on an item that also carries a pack
+# size ("amul butter 100g") means the model mistook the pack size for the order unit.
+_BULK_UNITS = {"kg", "g", "L", "ml"}
+
+_SIZE_TOKEN_RE = re.compile(
+    r"(?<![A-Za-z0-9.])(\d+(?:\.\d+)?)\s*"
+    r"(kilograms|kilogram|kilos|kilo|kgs|kg|grams|gram|gms|gm|g|"
+    r"millilitres|milliliters|millilitre|milliliter|mls|ml|"
+    r"litres|liters|litre|liter|ltrs|ltr|lt|l)\b",
+    re.IGNORECASE,
+)
+
+
+def _normalize_unit(raw_unit: str) -> str:
+    """Map any unit spelling onto the canonical vocabulary used elsewhere in the codebase."""
+    key = re.sub(r"[^a-z]", "", str(raw_unit).strip().lower())
+    if not key:
+        return "piece"
+    return _UNIT_ALIASES.get(key, key)
+
+
+def _compact(text: str) -> str:
+    return re.sub(r"\s+", "", text).lower()
+
+
+def _canonical_size_token(quantity_text: str, unit_text: str) -> str:
+    """Render a pack size the way a kirana price list writes it: 100g, 500ml, 1L, 2kg."""
+    unit = _normalize_unit(unit_text)
+    try:
+        quantity_text = f"{float(quantity_text):g}"
+    except ValueError:
+        pass
+    return f"{quantity_text}{unit}" if unit in _BULK_UNITS else f"{quantity_text} {unit}"
+
+
+def _find_size_token(raw_text: str, raw_name: str) -> Optional[str]:
+    """
+    Return the pack size written directly after raw_name in the original text, if any.
+
+    Only the same comma/semicolon/newline delimited chunk is searched, so a size belonging to
+    the next item is never borrowed, and a size written BEFORE the name ("2kg chini") is never
+    mistaken for a pack size.
+    """
+    if not raw_text or not raw_name:
+        return None
+    haystack = raw_text.lower()
+    needle = re.sub(r"\s+", " ", raw_name.lower()).strip()
+    if not needle:
+        return None
+    index = haystack.find(needle)
+    if index == -1:
+        return None
+    tail = re.split(r"[,\n;]", raw_text[index + len(needle):], maxsplit=1)[0].strip()
+    match = _SIZE_TOKEN_RE.match(tail)
+    if not match:
+        return None
+    return _canonical_size_token(match.group(1), match.group(2))
 
 
 def _strip_code_fences(text: str) -> str:
@@ -93,10 +222,78 @@ def _regex_fallback_parse(raw_text: str) -> list[dict]:
     return results or [{"raw_name": raw_text.strip()[:80], "quantity": 1.0, "unit": "piece"}]
 
 
+def _parse_model_output(output_text: str, raw_text: str = "") -> list[dict]:
+    cleaned = _strip_code_fences(output_text)
+    parsed = json.loads(cleaned)
+    if isinstance(parsed, dict) and isinstance(parsed.get("items"), list):
+        parsed = parsed["items"]
+    if not isinstance(parsed, list):
+        raise ValueError("Model response JSON is not a list")
+
+    normalized: list[dict] = []
+    for item in parsed:
+        if not isinstance(item, dict):
+            continue
+        raw_name = re.sub(
+            r"\s+",
+            " ",
+            str(
+                item.get("raw_name")
+                or item.get("raw_term")
+                or item.get("product_name")
+                or ""
+            ),
+        ).strip()
+        qty = item.get("quantity")
+        unit = _normalize_unit(item.get("unit") or "piece")
+
+        # Models routinely read a pack size as the order quantity: "1 amul butter 100g" comes
+        # back as quantity 1.0 "kg". Put the size back into the product name and count the
+        # item as one pack, so the size is neither lost nor multiplied by 1000.
+        size_token = _find_size_token(raw_text, raw_name)
+        if size_token:
+            if _compact(size_token) not in _compact(raw_name):
+                raw_name = f"{raw_name} {size_token}"
+            if unit in _BULK_UNITS:
+                qty = 1.0
+                unit = "packet"
+
+        normalized.append(
+            ExtractedRawItem.model_validate(
+                {
+                    "raw_name": raw_name,
+                    "quantity": float(qty) if qty is not None else 1.0,
+                    "unit": unit,
+                }
+            ).model_dump()
+        )
+    if not normalized:
+        raise ValueError("No valid items in model output")
+    return normalized
+
+
 def extract_order_with_adaption(raw_text: str) -> tuple[list[dict], str]:
     """
-    Returns (items, source) where source is 'adaption' or 'fallback'.
+    Returns (items, source) where source is 'custom_model', 'adaption', or 'fallback'.
     """
+    custom_url = os.getenv("CUSTOM_MODEL_URL", "").strip()
+    if custom_url:
+        try:
+            resp = httpx.post(
+                custom_url,
+                json={"raw_text": raw_text},
+                headers={"ngrok-skip-browser-warning": "true"},
+                timeout=60.0,
+            )
+            resp.raise_for_status()
+            output_text = resp.json()["output_text"]
+            return _parse_model_output(output_text, raw_text), "custom_model"
+        except (Exception, ValidationError) as exc:
+            logger.warning(
+                "CUSTOM_MODEL_URL extraction failed (%s); falling back to Adaption SDK.",
+                exc,
+            )
+
     client = get_adaption_client()
     model = os.getenv("ADAPTION_MODEL", "").strip()
 
@@ -113,12 +310,7 @@ def extract_order_with_adaption(raw_text: str) -> tuple[list[dict], str]:
             input=raw_text,
         )
         output_text = getattr(response, "output_text", None) or str(response)
-        cleaned = _strip_code_fences(output_text)
-        parsed = json.loads(cleaned)
-        if not isinstance(parsed, list):
-            raise ValueError("Adaption response JSON is not a list")
-        validated = [ExtractedRawItem.model_validate(item).model_dump() for item in parsed]
-        return validated, "adaption"
+        return _parse_model_output(output_text, raw_text), "adaption"
     except (Exception, ValidationError) as exc:
         logger.warning("Adaption API extraction failed (%s); using regex fallback.", exc)
         return _regex_fallback_parse(raw_text), "fallback"
