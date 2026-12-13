@@ -15,6 +15,7 @@ import { InventoryMemoryView } from "@/components/InventoryMemoryView";
 import { KhataLedgerView } from "@/components/KhataLedgerView";
 import { OrderCaptureWorkspace } from "@/components/OrderCaptureWorkspace";
 import { OrdersHistoryView } from "@/components/OrdersHistoryView";
+import { api } from "@/lib/api";
 import type { WorkspaceTab } from "@/types/vyapaar";
 
 const NAV_ITEMS: {
@@ -33,6 +34,7 @@ export default function HomePage() {
   const [activeTab, setActiveTab] = useState<WorkspaceTab>("overview");
   const [refreshKey, setRefreshKey] = useState(0);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const [demoMenuOpen, setDemoMenuOpen] = useState(false);
 
   useEffect(() => {
     if (!toastMessage) return;
@@ -108,10 +110,6 @@ export default function HomePage() {
           </nav>
 
           <div className="flex items-center gap-2.5">
-            <span className="hidden items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-[11px] font-medium text-emerald-800 sm:inline-flex">
-              <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
-              Live Demo Mode
-            </span>
             <button
               type="button"
               onClick={() => navigate("new-order")}

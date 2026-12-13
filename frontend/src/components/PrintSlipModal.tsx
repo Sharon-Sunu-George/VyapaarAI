@@ -1,7 +1,7 @@
 "use client";
 
 import { QRCodeSVG } from "qrcode.react";
-import { MessageCircle, Printer, X } from "lucide-react";
+import { Copy, MessageCircle, Printer, Smartphone, X } from "lucide-react";
 import type { PaymentMode } from "@/types/vyapaar";
 
 export interface SlipItem {
@@ -18,6 +18,7 @@ export interface PrintSlipData {
   customerType: "offline" | "online";
   phone?: string;
   deliveryNote?: string;
+  deliveryOtp?: string;
   paymentMode: PaymentMode;
   upiUri?: string;
   grandTotal: number;
@@ -123,6 +124,12 @@ export function PrintSlipModal({ slip, onClose }: PrintSlipModalProps) {
                   Note: {slip.deliveryNote}
                 </div>
               )}
+              {slip.customerType === "online" && slip.deliveryOtp && (
+                <div className="mt-1 flex justify-between rounded bg-emerald-50 px-2 py-1 text-[11px] font-bold text-emerald-900">
+                  <span>Delivery OTP:</span>
+                  <span className="tracking-widest">{slip.deliveryOtp}</span>
+                </div>
+              )}
             </div>
 
             <div className="my-3 border-t border-dashed border-slate-300" />
@@ -215,13 +222,49 @@ export function PrintSlipModal({ slip, onClose }: PrintSlipModalProps) {
 
         {/* Modal Footer Actions (hidden on print) */}
         <div className="no-print flex flex-wrap items-center justify-end gap-2 border-t border-border bg-card px-5 py-3.5">
+          {slip.paymentMode === "udhaar" && (
+            <>
+              <button
+                type="button"
+                onClick={() => {
+                  const cleanPhone = (slip.phone || "").replace(/\D/g, "");
+                  const reminder = `Namaste ${slip.customerName}, your pending Khata balance at VyapaarAI Kirana is ₹${slip.addedToUdhaar.toFixed(
+                    2
+                  )} added today. Please pay via UPI: vyapaarai.store@okaxis. Thank you!`;
+                  window.open(
+                    cleanPhone
+                      ? `sms:+91${cleanPhone}?body=${encodeURIComponent(reminder)}`
+                      : `sms:?body=${encodeURIComponent(reminder)}`,
+                    "_blank"
+                  );
+                }}
+                className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-border bg-card px-3 text-xs font-medium text-foreground hover:bg-muted"
+              >
+                <Smartphone className="h-3.5 w-3.5" />
+                SMS
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const reminder = `Namaste ${slip.customerName}, your pending Khata balance at VyapaarAI Kirana is ₹${slip.addedToUdhaar.toFixed(
+                    2
+                  )} added today. Please pay via UPI: vyapaarai.store@okaxis. Thank you!`;
+                  navigator.clipboard?.writeText(reminder);
+                }}
+                className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-border bg-card px-3 text-xs font-medium text-foreground hover:bg-muted"
+              >
+                <Copy className="h-3.5 w-3.5" />
+                Copy
+              </button>
+            </>
+          )}
           <button
             type="button"
             onClick={handleWhatsAppShare}
             className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-border bg-card px-3.5 text-xs font-semibold text-foreground hover:bg-muted"
           >
             <MessageCircle className="h-4 w-4 text-emerald-600" />
-            Share on WhatsApp
+            {slip.paymentMode === "udhaar" ? "Notify Phone" : "Share on WhatsApp"}
           </button>
           <button
             type="button"

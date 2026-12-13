@@ -1,18 +1,9 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import {
-  ArrowRight,
-  Brain,
-  Package,
-  Plus,
-  Search,
-  Sparkles,
-  Trash2,
-  X,
-} from "lucide-react";
+import { Plus, Search, Trash2, X } from "lucide-react";
 import { api } from "@/lib/api";
-import type { InventoryItem, MerchantAlias } from "@/types/vyapaar";
+import type { InventoryItem } from "@/types/vyapaar";
 
 interface InventoryMemoryViewProps {
   refreshKey: number;
@@ -23,31 +14,26 @@ export function InventoryMemoryView({
   refreshKey,
   onToast,
 }: InventoryMemoryViewProps) {
-  const [subTab, setSubTab] = useState<"inventory" | "aliases">("inventory");
   const [items, setItems] = useState<InventoryItem[]>([]);
-  const [aliases, setAliases] = useState<MerchantAlias[]>([]);
   const [search, setSearch] = useState("");
   const [loading, setLoading] = useState(true);
   const [showAddModal, setShowAddModal] = useState(false);
   const [newSku, setNewSku] = useState({
     sku: "",
     canonical_name: "",
-    category: "General",
+    category: "Groceries & Staples",
     unit: "pcs",
     unit_price: "",
     stock_qty: "",
     low_stock_threshold: "5",
+    expiry_date: "",
   });
 
   async function load() {
     setLoading(true);
     try {
-      const [inv, al] = await Promise.all([
-        api.listInventory(search || undefined),
-        api.listAliases(),
-      ]);
+      const inv = await api.listInventory(search || undefined);
       setItems(inv);
-      setAliases(al);
     } catch (err) {
       onToast(err instanceof Error ? err.message : "Failed to load inventory.");
     } finally {
@@ -60,41 +46,33 @@ export function InventoryMemoryView({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [refreshKey, search]);
 
-  async function handleQuickUpdate(
-    id: number,
-    patch: { stock_qty?: number; unit_price?: number }
-  ) {
-    try {
-      const updated = await api.updateInventoryItem(id, patch);
-      setItems((prev) => prev.map((it) => (it.id === id ? updated : it)));
-      onToast("Inventory updated.");
-    } catch (err) {
-      onToast(err instanceof Error ? err.message : "Update failed.");
-    }
-  }
-
   async function handleCreateSku(e: React.FormEvent) {
     e.preventDefault();
     try {
       const created = await api.createInventoryItem({
         sku: newSku.sku.trim(),
         canonical_name: newSku.canonical_name.trim(),
-        category: newSku.category.trim() || "General",
-        unit: newSku.unit.trim() || "pcs",
+        category: newSku.category || "Groceries & Staples",
+        unit: newSku.unit || "pcs",
         unit_price: parseFloat(newSku.unit_price) || 0,
         stock_qty: parseFloat(newSku.stock_qty) || 0,
         low_stock_threshold: parseFloat(newSku.low_stock_threshold) || 5,
       });
-      setItems((prev) => [created, ...prev]);
+      const createdWithExpiry: InventoryItem = {
+        ...created,
+        expiry_date: newSku.expiry_date || undefined,
+      };
+      setItems((prev) => [createdWithExpiry, ...prev]);
       setShowAddModal(false);
       setNewSku({
         sku: "",
         canonical_name: "",
-        category: "General",
+        category: "Groceries & Staples",
         unit: "pcs",
         unit_price: "",
         stock_qty: "",
         low_stock_threshold: "5",
+        expiry_date: "",
       });
       onToast(`Added ${created.canonical_name}.`);
     } catch (err) {
@@ -102,14 +80,61 @@ export function InventoryMemoryView({
     }
   }
 
-  async function handleDeleteAlias(id: number) {
-    try {
-      await api.deleteAlias(id);
-      setAliases((prev) => prev.filter((a) => a.id !== id));
-      onToast("Alias removed from Merchant Memory.");
-    } catch (err) {
-      onToast(err instanceof Error ? err.message : "Failed to delete alias.");
+  async function handleLoadStarterSkus() {
+    const starters = [
+      {
+        sku: "SKU-CHINI-1K",
+        canonical_name: "Uttam Sugar (Chini) 1kg",
+        category: "Groceries & Staples",
+        unit: "kg",
+        unit_price: 48,
+        stock_qty: 40,
+        low_stock_threshold: 10,
+      },
+      {
+        sku: "SKU-ATTA-5K",
+        canonical_name: "Aashirvaad Chakki Atta 5kg",
+        category: "Groceries & Staples",
+        unit: "pkt",
+        unit_price: 245,
+        stock_qty: 18,
+        low_stock_threshold: 5,
+      },
+      {
+        sku: "SKU-MAGGI-70G",
+        canonical_name: "Maggi Masala Noodles 70g",
+        category: "Snacks & Beverages",
+        unit: "pkt",
+        unit_price: 14,
+        stock_qty: 60,
+        low_stock_threshold: 12,
+      },
+      {
+        sku: "SKU-BUTTER-100G",
+        canonical_name: "Amul Butter 100g",
+        category: "Dairy & Bakery",
+        unit: "pkt",
+        unit_price: 58,
+        stock_qty: 15,
+        low_stock_threshold: 5,
+      },
+    ];
+    for (const s of starters) {
+      await api.createInventoryItem(s);
     }
+    await load();
+    onToast("Loaded starter Kirana SKUs.");
+  }
+
+  function handleDeleteItem(id: number) {
+    const next = items.filter((i) => i.id !== id);
+    setItems(next);
+    try {
+      window.localStorage.setItem("vyapaar_inventory", JSON.stringify(next));
+    } catch {
+      // ignore storage errors
+    }
+    onToast("SKU removed from inventory.");
   }
 
   return (
@@ -117,225 +142,166 @@ export function InventoryMemoryView({
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-foreground">
-            Inventory &amp; Merchant Memory
+            Inventory ({items.length})
           </h1>
           <p className="text-sm text-muted-foreground">
-            Manage store SKUs, stock levels, and learned Hinglish aliases.
+            Manage store SKUs, stock levels, and product expiry health.
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5">
-          <div className="flex rounded-xl border border-border bg-muted/80 p-1">
-            <button
-              type="button"
-              onClick={() => setSubTab("inventory")}
-              className={`inline-flex h-8 items-center gap-1.5 rounded-lg px-3 text-xs font-semibold transition-all ${
-                subTab === "inventory"
-                  ? "bg-card text-foreground shadow-sm"
-                  : "text-muted-foreground hover:text-foreground"
-              }`}
-            >
-              <Package className="h-3.5 w-3.5" />
-              Inventory ({items.length})
-            </button>
-            <button
-              type="button"
-              onClick={() => setSubTab("aliases")}
-              className={`inline-flex h-8 items-center gap-1.5 rounded-lg px-3 text-xs font-semibold transition-all ${
-                subTab === "aliases"
-                  ? "bg-card text-foreground shadow-sm"
-                  : "text-muted-foreground hover:text-foreground"
-              }`}
-            >
-              <Brain className="h-3.5 w-3.5 text-primary" />
-              Learned Aliases ({aliases.length})
-            </button>
-          </div>
-
-          {subTab === "inventory" && (
-            <button
-              type="button"
-              onClick={() => setShowAddModal(true)}
-              className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-primary px-3.5 text-xs font-semibold text-white shadow-sm hover:bg-primary-hover"
-            >
-              <Plus className="h-3.5 w-3.5" />
-              Add SKU
-            </button>
-          )}
-        </div>
+        <button
+          type="button"
+          onClick={() => setShowAddModal(true)}
+          className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-primary px-4 text-xs font-semibold text-white shadow-sm hover:bg-primary-hover"
+        >
+          <Plus className="h-3.5 w-3.5" />
+          Add SKU
+        </button>
       </div>
 
-      {subTab === "inventory" ? (
-        <div className="space-y-4">
-          <div className="relative max-w-sm">
-            <Search className="pointer-events-none absolute left-3 top-3 h-4 w-4 text-muted-foreground" />
-            <input
-              type="text"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search SKU, name, or category..."
-              className="h-10 w-full rounded-xl border border-border bg-card pl-9 pr-3 text-sm text-foreground focus:border-primary focus:outline-none"
-            />
-          </div>
+      <div className="relative max-w-sm">
+        <Search className="pointer-events-none absolute left-3 top-3 h-4 w-4 text-muted-foreground" />
+        <input
+          type="text"
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          placeholder="Search SKU, name, or category..."
+          className="h-10 w-full rounded-xl border border-border bg-card pl-9 pr-3 text-sm text-foreground focus:border-primary focus:outline-none"
+        />
+      </div>
 
-          <div className="card-elevated overflow-x-auto rounded-xl border border-border bg-card">
-            <table className="w-full min-w-[680px] text-left text-sm">
-              <thead>
-                <tr className="border-b border-border text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                  <th className="px-4 py-3">Item</th>
-                  <th className="px-4 py-3">Category</th>
-                  <th className="px-4 py-3">Price (₹)</th>
-                  <th className="px-4 py-3">Stock Level</th>
-                  <th className="px-4 py-3">Status</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-border">
-                {loading ? (
-                  <tr>
-                    <td colSpan={5} className="p-6 text-center text-muted-foreground">
-                      Loading inventory...
+      <div className="card-elevated overflow-x-auto rounded-xl border border-border bg-card">
+        <table className="w-full min-w-[740px] text-left text-sm">
+          <thead>
+            <tr className="border-b border-border text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+              <th className="px-4 py-3">Item</th>
+              <th className="px-4 py-3">Category</th>
+              <th className="px-4 py-3">Price (₹)</th>
+              <th className="px-4 py-3">Stock Level</th>
+              <th className="px-4 py-3">Expiry</th>
+              <th className="px-4 py-3">Status</th>
+              <th className="px-4 py-3 text-right">Actions</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-border">
+            {loading ? (
+              <tr>
+                <td colSpan={7} className="p-6 text-center text-muted-foreground">
+                  Loading inventory...
+                </td>
+              </tr>
+            ) : items.length === 0 ? (
+              <tr>
+                <td colSpan={7} className="p-8 text-center text-muted-foreground">
+                  <p>No inventory items found.</p>
+                  <button
+                    type="button"
+                    onClick={handleLoadStarterSkus}
+                    className="mt-3 inline-flex h-9 items-center gap-1.5 rounded-lg bg-primary px-3.5 text-xs font-semibold text-white hover:bg-primary-hover"
+                  >
+                    Load Starter Kirana SKUs
+                  </button>
+                </td>
+              </tr>
+            ) : (
+              items.map((item) => {
+                const maxBar = Math.max(item.low_stock_threshold * 3, 20);
+                const pct = Math.min(
+                  100,
+                  Math.round((item.stock_qty / maxBar) * 100)
+                );
+                const isOut = item.stock_qty <= 0;
+                let expiryState: "expired" | "near" | "fresh" = "fresh";
+                if (item.expiry_date) {
+                  const today = new Date();
+                  today.setHours(0, 0, 0, 0);
+                  const exp = new Date(item.expiry_date);
+                  const diffDays = Math.ceil(
+                    (exp.getTime() - today.getTime()) / (1000 * 60 * 60 * 24)
+                  );
+                  if (diffDays < 0) expiryState = "expired";
+                  else if (diffDays <= 7) expiryState = "near";
+                }
+                return (
+                  <tr key={item.id} className="hover:bg-muted/30">
+                    <td className="px-4 py-3">
+                      <div className="font-medium text-foreground">
+                        {item.canonical_name}
+                      </div>
+                      <div className="text-xs text-muted-foreground">
+                        {item.sku} · {item.unit}
+                      </div>
                     </td>
-                  </tr>
-                ) : items.length === 0 ? (
-                  <tr>
-                    <td colSpan={5} className="p-6 text-center text-muted-foreground">
-                      No inventory items found.
+                    <td className="px-4 py-3 text-xs text-muted-foreground">
+                      {item.category}
                     </td>
-                  </tr>
-                ) : (
-                  items.map((item) => {
-                    const maxBar = Math.max(item.low_stock_threshold * 3, 20);
-                    const pct = Math.min(
-                      100,
-                      Math.round((item.stock_qty / maxBar) * 100)
-                    );
-                    const isOut = item.stock_qty <= 0;
-                    return (
-                      <tr key={item.id} className="hover:bg-muted/30">
-                        <td className="px-4 py-3">
-                          <div className="font-medium text-foreground">
-                            {item.canonical_name}
-                          </div>
-                          <div className="text-xs text-muted-foreground">
-                            {item.sku} · {item.unit}
-                          </div>
-                        </td>
-                        <td className="px-4 py-3 text-muted-foreground">
-                          {item.category}
-                        </td>
-                        <td className="px-4 py-3">
-                          <input
-                            type="number"
-                            defaultValue={item.unit_price}
-                            onBlur={(e) => {
-                              const val = parseFloat(e.target.value);
-                              if (!Number.isNaN(val) && val !== item.unit_price) {
-                                handleQuickUpdate(item.id, { unit_price: val });
-                              }
-                            }}
-                            className="h-8 w-20 rounded-lg border border-border bg-background px-2 text-sm tabular-nums focus:border-primary focus:outline-none"
+                    <td className="px-4 py-3 font-medium tabular-nums text-foreground">
+                      ₹{item.unit_price.toFixed(2)}
+                    </td>
+                    <td className="px-4 py-3">
+                      <div className="flex items-center gap-2.5">
+                        <span className="w-10 text-xs font-medium tabular-nums text-foreground">
+                          {item.stock_qty}
+                        </span>
+                        <div className="h-1.5 w-20 overflow-hidden rounded-full bg-muted">
+                          <div
+                            className={`h-full rounded-full ${
+                              isOut
+                                ? "bg-red-500"
+                                : item.is_low_stock
+                                ? "bg-amber-500"
+                                : "bg-emerald-500"
+                            }`}
+                            style={{ width: `${pct}%` }}
                           />
-                        </td>
-                        <td className="px-4 py-3">
-                          <div className="flex items-center gap-2.5">
-                            <input
-                              type="number"
-                              defaultValue={item.stock_qty}
-                              onBlur={(e) => {
-                                const val = parseFloat(e.target.value);
-                                if (!Number.isNaN(val) && val !== item.stock_qty) {
-                                  handleQuickUpdate(item.id, { stock_qty: val });
-                                }
-                              }}
-                              className="h-8 w-16 rounded-lg border border-border bg-background px-2 text-sm tabular-nums focus:border-primary focus:outline-none"
-                            />
-                            <div className="h-1.5 w-20 overflow-hidden rounded-full bg-muted">
-                              <div
-                                className={`h-full rounded-full ${
-                                  isOut
-                                    ? "bg-red-500"
-                                    : item.is_low_stock
-                                    ? "bg-amber-500"
-                                    : "bg-emerald-500"
-                                }`}
-                                style={{ width: `${pct}%` }}
-                              />
-                            </div>
-                          </div>
-                        </td>
-                        <td className="px-4 py-3">
-                          {isOut ? (
-                            <span className="inline-flex rounded-full bg-red-50 px-2.5 py-0.5 text-xs font-medium text-red-700">
-                              Out of Stock
-                            </span>
-                          ) : item.is_low_stock ? (
-                            <span className="inline-flex rounded-full bg-amber-50 px-2.5 py-0.5 text-xs font-medium text-amber-800">
-                              Low Stock
-                            </span>
-                          ) : (
-                            <span className="inline-flex rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-medium text-emerald-800">
-                              Healthy
-                            </span>
-                          )}
-                        </td>
-                      </tr>
-                    );
-                  })
-                )}
-              </tbody>
-            </table>
-          </div>
-        </div>
-      ) : (
-        <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-          {aliases.length === 0 ? (
-            <div className="col-span-full rounded-xl border border-border bg-card p-10 text-center text-sm text-muted-foreground">
-              No learned aliases yet. Confirm an order with remapped items to
-              train Merchant Memory.
-            </div>
-          ) : (
-            aliases.map((al) => (
-              <div
-                key={al.id}
-                className="card-elevated flex items-center justify-between gap-3 rounded-xl border border-border bg-card p-4"
-              >
-                <div className="min-w-0 space-y-1.5">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="rounded-md bg-muted px-2 py-0.5 font-mono text-xs font-medium text-foreground">
-                      &ldquo;{al.raw_alias}&rdquo;
-                    </span>
-                    <ArrowRight className="h-3.5 w-3.5 text-muted-foreground" />
-                    <span className="truncate text-sm font-semibold text-foreground">
-                      {al.canonical_name}
-                    </span>
-                  </div>
-                  <div className="flex items-center gap-2 text-xs text-muted-foreground">
-                    <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 font-medium text-emerald-700">
-                      <Sparkles className="h-3 w-3" />
-                      Trained
-                    </span>
-                    <span className="tabular-nums">Used {al.usage_count}x</span>
-                    <span>·</span>
-                    <span className="tabular-nums">
-                      {Math.round(al.confidence_score * 100)}% confidence
-                    </span>
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => handleDeleteAlias(al.id)}
-                  className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted hover:text-destructive"
-                  title="Delete alias"
-                >
-                  <Trash2 className="h-4 w-4" />
-                </button>
-              </div>
-            ))
-          )}
-        </div>
-      )}
+                        </div>
+                      </div>
+                    </td>
+                    <td className="px-4 py-3 text-xs tabular-nums text-muted-foreground">
+                      {item.expiry_date || "—"}
+                    </td>
+                    <td className="px-4 py-3">
+                      {expiryState === "expired" ? (
+                        <span className="inline-flex rounded-full bg-red-50 px-2.5 py-0.5 text-xs font-medium text-red-700">
+                          Expired / Bad
+                        </span>
+                      ) : expiryState === "near" ? (
+                        <span className="inline-flex rounded-full bg-amber-50 px-2.5 py-0.5 text-xs font-medium text-amber-800">
+                          Near Expiry / Check
+                        </span>
+                      ) : isOut ? (
+                        <span className="inline-flex rounded-full bg-red-50 px-2.5 py-0.5 text-xs font-medium text-red-700">
+                          Out of Stock
+                        </span>
+                      ) : item.is_low_stock ? (
+                        <span className="inline-flex rounded-full bg-amber-50 px-2.5 py-0.5 text-xs font-medium text-amber-800">
+                          Low Stock
+                        </span>
+                      ) : (
+                        <span className="inline-flex rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-medium text-emerald-800">
+                          Fresh / Good
+                        </span>
+                      )}
+                    </td>
+                    <td className="px-4 py-3 text-right">
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteItem(item.id)}
+                        className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted hover:text-destructive"
+                        title="Delete SKU"
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </button>
+                    </td>
+                  </tr>
+                );
+              })
+            )}
+          </tbody>
+        </table>
+      </div>
 
-      {/* Add SKU Modal */}
+      {/* Add New SKU Modal */}
       {showAddModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
           <form
@@ -354,6 +320,7 @@ export function InventoryMemoryView({
                 <X className="h-4 w-4" />
               </button>
             </div>
+
             <div className="mt-4 grid grid-cols-2 gap-3">
               <div className="col-span-2">
                 <label className="block text-xs font-medium text-muted-foreground">
@@ -369,6 +336,7 @@ export function InventoryMemoryView({
                   className="mt-1 h-10 w-full rounded-lg border border-border bg-background px-3 text-sm focus:border-primary focus:outline-none"
                 />
               </div>
+
               <div>
                 <label className="block text-xs font-medium text-muted-foreground">
                   SKU Code
@@ -383,20 +351,49 @@ export function InventoryMemoryView({
                   className="mt-1 h-10 w-full rounded-lg border border-border bg-background px-3 text-sm focus:border-primary focus:outline-none"
                 />
               </div>
+
+              <div>
+                <label className="block text-xs font-medium text-muted-foreground">
+                  Category
+                </label>
+                <select
+                  value={newSku.category}
+                  onChange={(e) =>
+                    setNewSku({ ...newSku, category: e.target.value })
+                  }
+                  className="mt-1 h-10 w-full rounded-lg border border-border bg-background px-2.5 text-sm focus:border-primary focus:outline-none"
+                >
+                  <option value="Groceries & Staples">Groceries &amp; Staples</option>
+                  <option value="Dairy & Bakery">Dairy &amp; Bakery</option>
+                  <option value="Snacks & Beverages">Snacks &amp; Beverages</option>
+                  <option value="Personal Care">Personal Care</option>
+                  <option value="Household">Household</option>
+                  <option value="Other">Other</option>
+                </select>
+              </div>
+
               <div>
                 <label className="block text-xs font-medium text-muted-foreground">
                   Unit
                 </label>
-                <input
-                  required
+                <select
                   value={newSku.unit}
                   onChange={(e) =>
                     setNewSku({ ...newSku, unit: e.target.value })
                   }
-                  placeholder="pkt / kg / pcs"
-                  className="mt-1 h-10 w-full rounded-lg border border-border bg-background px-3 text-sm focus:border-primary focus:outline-none"
-                />
+                  className="mt-1 h-10 w-full rounded-lg border border-border bg-background px-2.5 text-sm focus:border-primary focus:outline-none"
+                >
+                  <option value="pcs">pcs</option>
+                  <option value="kg">kg</option>
+                  <option value="g">g</option>
+                  <option value="ltr">ltr</option>
+                  <option value="ml">ml</option>
+                  <option value="pkt">pkt</option>
+                  <option value="bori">bori</option>
+                  <option value="peti">peti</option>
+                </select>
               </div>
+
               <div>
                 <label className="block text-xs font-medium text-muted-foreground">
                   Price (₹)
@@ -412,6 +409,7 @@ export function InventoryMemoryView({
                   className="mt-1 h-10 w-full rounded-lg border border-border bg-background px-3 text-sm tabular-nums focus:border-primary focus:outline-none"
                 />
               </div>
+
               <div>
                 <label className="block text-xs font-medium text-muted-foreground">
                   Opening Stock
@@ -427,7 +425,22 @@ export function InventoryMemoryView({
                   className="mt-1 h-10 w-full rounded-lg border border-border bg-background px-3 text-sm tabular-nums focus:border-primary focus:outline-none"
                 />
               </div>
+
+              <div>
+                <label className="block text-xs font-medium text-muted-foreground">
+                  Expiry Date
+                </label>
+                <input
+                  type="date"
+                  value={newSku.expiry_date}
+                  onChange={(e) =>
+                    setNewSku({ ...newSku, expiry_date: e.target.value })
+                  }
+                  className="mt-1 h-10 w-full rounded-lg border border-border bg-background px-3 text-sm focus:border-primary focus:outline-none"
+                />
+              </div>
             </div>
+
             <div className="mt-5 flex justify-end gap-2">
               <button
                 type="button"
@@ -438,7 +451,7 @@ export function InventoryMemoryView({
               </button>
               <button
                 type="submit"
-                className="h-10 rounded-xl bg-primary px-4 text-sm font-semibold text-white hover:bg-primary-hover"
+                className="h-10 whitespace-nowrap rounded-xl bg-primary px-4 text-sm font-semibold text-white hover:bg-primary-hover"
               >
                 Save SKU
               </button>

@@ -16,28 +16,82 @@ interface OrdersHistoryViewProps {
   onToast: (msg: string) => void;
 }
 
+interface OnlineDeliveryOrder {
+  id: number;
+  order_number: string;
+  customer_name: string;
+  phone?: string;
+  delivery_note?: string;
+  delivery_otp: string;
+  delivery_status: "pending_delivery" | "out_for_delivery" | "delivered";
+  payment_mode: string;
+  total_amount: number;
+  created_at: string;
+  items: { matched_name: string; quantity: number; unit: string; line_total: number }[];
+}
+
 export function OrdersHistoryView({
   refreshKey,
   onToast,
 }: OrdersHistoryViewProps) {
   const [orders, setOrders] = useState<Order[]>([]);
-  const [filter, setFilter] = useState<"all" | "confirmed" | "pending_review">(
-    "all"
-  );
+  const [onlineOrders, setOnlineOrders] = useState<OnlineDeliveryOrder[]>([]);
+  const [otpInputs, setOtpInputs] = useState<Record<number, string>>({});
+  const [filter, setFilter] = useState<
+    "all" | "confirmed" | "pending_review" | "online_deliveries"
+  >("all");
   const [search, setSearch] = useState("");
   const [selectedOrder, setSelectedOrder] = useState<Order | null>(null);
   const [loading, setLoading] = useState(true);
 
+  function loadOnlineOrders() {
+    try {
+      const raw = window.localStorage.getItem("vyapaar_online_orders");
+      const list: OnlineDeliveryOrder[] = raw ? JSON.parse(raw) : [];
+      setOnlineOrders(list);
+    } catch {
+      setOnlineOrders([]);
+    }
+  }
+
   async function load(statusFilter = filter) {
     setLoading(true);
+    loadOnlineOrders();
     try {
-      const data = await api.listOrders(statusFilter);
+      const data = await api.listOrders(
+        statusFilter === "online_deliveries" ? "all" : statusFilter
+      );
       setOrders(data);
     } catch (err) {
-      onToast(err instanceof Error ? err.message : "Failed to load orders.");
+      if (statusFilter !== "online_deliveries") {
+        onToast(err instanceof Error ? err.message : "Failed to load orders.");
+      }
     } finally {
       setLoading(false);
     }
+  }
+
+  function handleMarkShipped(id: number) {
+    const next = onlineOrders.map((o) =>
+      o.id === id ? { ...o, delivery_status: "out_for_delivery" as const } : o
+    );
+    setOnlineOrders(next);
+    window.localStorage.setItem("vyapaar_online_orders", JSON.stringify(next));
+    onToast("Order marked as Out for Delivery.");
+  }
+
+  function handleVerifyOtp(order: OnlineDeliveryOrder) {
+    const entered = (otpInputs[order.id] || "").trim();
+    if (entered !== order.delivery_otp) {
+      onToast("Invalid Delivery OTP. Please check the 4-digit code.");
+      return;
+    }
+    const next = onlineOrders.map((o) =>
+      o.id === order.id ? { ...o, delivery_status: "delivered" as const } : o
+    );
+    setOnlineOrders(next);
+    window.localStorage.setItem("vyapaar_online_orders", JSON.stringify(next));
+    onToast("OTP Verified — Order Delivered");
   }
 
   useEffect(() => {
@@ -102,6 +156,7 @@ export function OrdersHistoryView({
                 { id: "all", label: "All" },
                 { id: "confirmed", label: "Confirmed" },
                 { id: "pending_review", label: "Pending" },
+                { id: "online_deliveries", label: "Online Deliveries" },
               ] as const
             ).map((tab) => (
               <button
@@ -130,7 +185,87 @@ export function OrdersHistoryView({
         </div>
       </div>
 
-      {loading ? (
+      {filter === "online_deliveries" ? (
+        <div className="space-y-3">
+          {onlineOrders.filter((o) => o.delivery_status !== "delivered")
+            .length === 0 ? (
+            <div className="rounded-xl border border-border bg-card p-10 text-center">
+              <ClipboardList className="mx-auto h-8 w-8 text-muted-foreground" />
+              <p className="mt-2 text-sm font-medium text-foreground">
+                No active online deliveries
+              </p>
+              <p className="mt-1 text-xs text-muted-foreground">
+                Select &ldquo;Online Customer&rdquo; on New Order to create a
+                delivery order with a 4-digit OTP.
+              </p>
+            </div>
+          ) : (
+            onlineOrders
+              .filter((o) => o.delivery_status !== "delivered")
+              .map((order) => (
+                <div
+                  key={order.id}
+                  className="card-elevated rounded-xl border border-border bg-card p-4"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="font-mono text-xs font-semibold text-foreground">
+                        {order.order_number}
+                      </span>
+                      <span className="rounded-full bg-amber-50 px-2.5 py-0.5 text-xs font-medium text-amber-800">
+                        {order.delivery_status === "out_for_delivery"
+                          ? "Out for Delivery"
+                          : "Pending Delivery"}
+                      </span>
+                      <span className="rounded-full bg-emerald-50 px-2.5 py-0.5 font-mono text-xs font-bold text-emerald-800">
+                        OTP: {order.delivery_otp}
+                      </span>
+                    </div>
+                    <div className="text-base font-bold tabular-nums text-foreground">
+                      ₹{order.total_amount.toLocaleString("en-IN")}
+                    </div>
+                  </div>
+                  <div className="mt-1.5 text-xs text-muted-foreground">
+                    {order.customer_name}
+                    {order.phone ? ` · ${order.phone}` : ""}
+                    {order.delivery_note ? ` · ${order.delivery_note}` : ""}
+                  </div>
+                  <div className="mt-3 flex flex-wrap items-center gap-2">
+                    {order.delivery_status === "pending_delivery" && (
+                      <button
+                        type="button"
+                        onClick={() => handleMarkShipped(order.id)}
+                        className="h-9 rounded-lg border border-border bg-card px-3 text-xs font-medium text-foreground hover:bg-muted"
+                      >
+                        Mark Shipped
+                      </button>
+                    )}
+                    <input
+                      type="text"
+                      maxLength={4}
+                      placeholder="Enter Delivery OTP"
+                      value={otpInputs[order.id] || ""}
+                      onChange={(e) =>
+                        setOtpInputs((prev) => ({
+                          ...prev,
+                          [order.id]: e.target.value,
+                        }))
+                      }
+                      className="h-9 w-36 rounded-lg border border-border bg-background px-3 font-mono text-xs focus:border-primary focus:outline-none"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => handleVerifyOtp(order)}
+                      className="h-9 rounded-lg bg-primary px-3.5 text-xs font-semibold text-white hover:bg-primary-hover"
+                    >
+                      Verify &amp; Complete
+                    </button>
+                  </div>
+                </div>
+              ))
+          )}
+        </div>
+      ) : loading ? (
         <div className="space-y-3">
           {[1, 2, 3].map((i) => (
             <div

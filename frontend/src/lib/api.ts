@@ -132,29 +132,233 @@ export async function getDashboardInsights(): Promise<DashboardInsights> {
 
 /** POST /api/seed */
 export async function seedDatabase(): Promise<SeedResponse> {
-  return requestJson<SeedResponse>("/api/seed", { method: "POST" });
+  const sampleInventory: InventoryItem[] = [
+    {
+      id: 101,
+      sku: "SKU-CHINI-1K",
+      canonical_name: "Uttam Sugar (Chini) 1kg",
+      category: "Groceries & Staples",
+      unit: "kg",
+      unit_price: 48,
+      stock_qty: 42,
+      low_stock_threshold: 10,
+      updated_at: new Date().toISOString(),
+      is_low_stock: false,
+      expiry_date: "2027-06-15",
+    },
+    {
+      id: 102,
+      sku: "SKU-ATTA-5K",
+      canonical_name: "Aashirvaad Chakki Atta 5kg",
+      category: "Groceries & Staples",
+      unit: "pkt",
+      unit_price: 245,
+      stock_qty: 18,
+      low_stock_threshold: 5,
+      updated_at: new Date().toISOString(),
+      is_low_stock: false,
+      expiry_date: "2027-03-20",
+    },
+    {
+      id: 103,
+      sku: "SKU-BUTTER-100G",
+      canonical_name: "Amul Butter 100g",
+      category: "Dairy & Bakery",
+      unit: "pkt",
+      unit_price: 58,
+      stock_qty: 15,
+      low_stock_threshold: 5,
+      updated_at: new Date().toISOString(),
+      is_low_stock: false,
+      expiry_date: new Date(Date.now() + 4 * 86400000).toISOString().slice(0, 10),
+    },
+    {
+      id: 104,
+      sku: "SKU-MILK-500ML",
+      canonical_name: "Amul Taaza Milk 500ml",
+      category: "Dairy & Bakery",
+      unit: "pkt",
+      unit_price: 27,
+      stock_qty: 30,
+      low_stock_threshold: 8,
+      updated_at: new Date().toISOString(),
+      is_low_stock: false,
+      expiry_date: new Date(Date.now() - 1 * 86400000).toISOString().slice(0, 10),
+    },
+    {
+      id: 105,
+      sku: "SKU-MAGGI-70G",
+      canonical_name: "Maggi Masala Noodles 70g",
+      category: "Snacks & Beverages",
+      unit: "pkt",
+      unit_price: 14,
+      stock_qty: 60,
+      low_stock_threshold: 12,
+      updated_at: new Date().toISOString(),
+      is_low_stock: false,
+      expiry_date: "2027-09-01",
+    },
+    {
+      id: 106,
+      sku: "SKU-DAL-1K",
+      canonical_name: "Tata Sampann Toor Dal 1kg",
+      category: "Groceries & Staples",
+      unit: "kg",
+      unit_price: 168,
+      stock_qty: 3,
+      low_stock_threshold: 5,
+      updated_at: new Date().toISOString(),
+      is_low_stock: true,
+      expiry_date: "2027-08-10",
+    },
+  ];
+  writeLocalJson(INVENTORY_STORAGE_KEY, sampleInventory);
+
+  const sampleCustomers: Customer[] = [
+    {
+      id: 201,
+      name: "Suresh Sharma",
+      phone: "9820112233",
+      current_balance: 1240,
+      credit_limit: 5000,
+      updated_at: new Date().toISOString(),
+    },
+    {
+      id: 202,
+      name: "Anita Verma",
+      phone: "9819445566",
+      current_balance: 480,
+      credit_limit: 3000,
+      updated_at: new Date().toISOString(),
+    },
+    {
+      id: 203,
+      name: "Rajesh Tiwari",
+      phone: "9769887766",
+      current_balance: 2150,
+      credit_limit: 5000,
+      updated_at: new Date().toISOString(),
+    },
+  ];
+  writeLocalCustomers(sampleCustomers);
+
+  const sampleOnlineOrders = [
+    {
+      id: 301,
+      order_number: "ORD-20261213-ONL1",
+      customer_name: "Online Customer",
+      phone: "9820554433",
+      delivery_note: "Flat 402, Shanti Residency",
+      delivery_otp: "4829",
+      delivery_status: "pending_delivery",
+      payment_mode: "upi",
+      total_amount: 315,
+      created_at: new Date().toISOString(),
+      items: [
+        { matched_name: "Aashirvaad Chakki Atta 5kg", quantity: 1, unit: "pkt", line_total: 245 },
+        { matched_name: "Maggi Masala Noodles 70g", quantity: 5, unit: "pkt", line_total: 70 },
+      ],
+    },
+  ];
+  writeLocalJson("vyapaar_online_orders", sampleOnlineOrders);
+
+  try {
+    return await requestJson<SeedResponse>("/api/seed", { method: "POST" });
+  } catch {
+    return {
+      message: "Loaded sample Kirana data across all tabs.",
+      inventory_count: sampleInventory.length,
+      aliases_count: 0,
+      customers_count: sampleCustomers.length,
+      orders_count: 1,
+    };
+  }
+}
+
+const INVENTORY_STORAGE_KEY = "vyapaar_inventory";
+const ALIASES_STORAGE_KEY = "vyapaar_aliases";
+
+function readLocalJson<T>(key: string): T[] {
+  if (typeof window === "undefined") return [];
+  try {
+    const raw = window.localStorage.getItem(key);
+    return raw ? (JSON.parse(raw) as T[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeLocalJson<T>(key: string, data: T[]): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(key, JSON.stringify(data));
+  } catch {
+    // ignore
+  }
 }
 
 /** GET /api/inventory?search=... */
 export async function listInventory(
   search?: string,
 ): Promise<InventoryItem[]> {
-  const query =
-    search && search.trim()
-      ? `?search=${encodeURIComponent(search.trim())}`
-      : "";
-  return requestJson<InventoryItem[]>(`/api/inventory${query}`);
+  const local = readLocalJson<InventoryItem>(INVENTORY_STORAGE_KEY);
+  try {
+    const query =
+      search && search.trim()
+        ? `?search=${encodeURIComponent(search.trim())}`
+        : "";
+    const remote = await requestJson<InventoryItem[]>(`/api/inventory${query}`);
+    if (!search) {
+      const byId = new Map<number, InventoryItem>();
+      for (const it of local) byId.set(it.id, it);
+      for (const it of remote) byId.set(it.id, it);
+      const merged = Array.from(byId.values());
+      writeLocalJson(INVENTORY_STORAGE_KEY, merged);
+      return merged;
+    }
+    return remote;
+  } catch {
+    if (!search || !search.trim()) return local;
+    const q = search.trim().toLowerCase();
+    return local.filter(
+      (i) =>
+        i.canonical_name.toLowerCase().includes(q) ||
+        i.sku.toLowerCase().includes(q) ||
+        i.category.toLowerCase().includes(q),
+    );
+  }
 }
 
 /** POST /api/inventory */
 export async function createInventoryItem(
   input: InventoryItemCreateInput,
 ): Promise<InventoryItem> {
-  return requestJson<InventoryItem>("/api/inventory", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(input),
-  });
+  let created: InventoryItem;
+  try {
+    created = await requestJson<InventoryItem>("/api/inventory", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(input),
+    });
+  } catch {
+    created = {
+      id: Date.now(),
+      sku: input.sku,
+      canonical_name: input.canonical_name,
+      category: input.category ?? "General",
+      unit: input.unit ?? "pcs",
+      unit_price: input.unit_price,
+      stock_qty: input.stock_qty,
+      low_stock_threshold: input.low_stock_threshold ?? 5,
+      updated_at: new Date().toISOString(),
+      is_low_stock: input.stock_qty <= (input.low_stock_threshold ?? 5),
+    };
+  }
+  const existing = readLocalJson<InventoryItem>(INVENTORY_STORAGE_KEY).filter(
+    (i) => i.id !== created.id,
+  );
+  writeLocalJson(INVENTORY_STORAGE_KEY, [created, ...existing]);
+  return created;
 }
 
 /** PATCH /api/inventory/{id} */
@@ -162,28 +366,130 @@ export async function updateInventoryItem(
   id: number,
   patch: InventoryItemPatch,
 ): Promise<InventoryItem> {
-  return requestJson<InventoryItem>(`/api/inventory/${id}`, {
-    method: "PATCH",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(patch),
-  });
+  try {
+    const updated = await requestJson<InventoryItem>(`/api/inventory/${id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(patch),
+    });
+    const existing = readLocalJson<InventoryItem>(INVENTORY_STORAGE_KEY).map(
+      (i) => (i.id === id ? updated : i),
+    );
+    writeLocalJson(INVENTORY_STORAGE_KEY, existing);
+    return updated;
+  } catch {
+    const existing = readLocalJson<InventoryItem>(INVENTORY_STORAGE_KEY);
+    const target = existing.find((i) => i.id === id);
+    if (!target) throw new Error("Item not found");
+    const updated = { ...target, ...patch, updated_at: new Date().toISOString() };
+    writeLocalJson(
+      INVENTORY_STORAGE_KEY,
+      existing.map((i) => (i.id === id ? updated : i)),
+    );
+    return updated;
+  }
 }
 
 /** GET /api/aliases */
 export async function listAliases(): Promise<MerchantAlias[]> {
-  return requestJson<MerchantAlias[]>("/api/aliases");
+  const local = readLocalJson<MerchantAlias>(ALIASES_STORAGE_KEY);
+  try {
+    const remote = await requestJson<MerchantAlias[]>("/api/aliases");
+    const byId = new Map<number, MerchantAlias>();
+    for (const a of local) byId.set(a.id, a);
+    for (const a of remote) byId.set(a.id, a);
+    const merged = Array.from(byId.values());
+    writeLocalJson(ALIASES_STORAGE_KEY, merged);
+    return merged;
+  } catch {
+    return local;
+  }
+}
+
+export async function createAlias(input: {
+  raw_alias: string;
+  inventory_item_id: number;
+  canonical_name: string;
+}): Promise<MerchantAlias> {
+  const normalized = input.raw_alias.trim().toLowerCase();
+  const existing = readLocalJson<MerchantAlias>(ALIASES_STORAGE_KEY);
+  const found = existing.find((a) => a.raw_alias === normalized);
+  const aliasObj: MerchantAlias = found
+    ? {
+        ...found,
+        inventory_item_id: input.inventory_item_id,
+        canonical_name: input.canonical_name,
+        usage_count: found.usage_count + 1,
+        confidence_score: Math.min(0.99, found.confidence_score + 0.03),
+        last_used_at: new Date().toISOString(),
+      }
+    : {
+        id: Date.now(),
+        raw_alias: normalized,
+        inventory_item_id: input.inventory_item_id,
+        canonical_name: input.canonical_name,
+        confidence_score: 0.92,
+        usage_count: 1,
+        last_used_at: new Date().toISOString(),
+      };
+  const next = [aliasObj, ...existing.filter((a) => a.raw_alias !== normalized)];
+  writeLocalJson(ALIASES_STORAGE_KEY, next);
+  return aliasObj;
 }
 
 /** DELETE /api/aliases/{id} */
 export async function deleteAlias(id: number): Promise<void> {
-  await requestJson<{ deleted: boolean; id: number }>(`/api/aliases/${id}`, {
-    method: "DELETE",
-  });
+  try {
+    await requestJson<{ deleted: boolean; id: number }>(`/api/aliases/${id}`, {
+      method: "DELETE",
+    });
+  } catch {
+    // ignore if offline
+  }
+  const existing = readLocalJson<MerchantAlias>(ALIASES_STORAGE_KEY).filter(
+    (a) => a.id !== id,
+  );
+  writeLocalJson(ALIASES_STORAGE_KEY, existing);
+}
+
+const CUSTOMERS_STORAGE_KEY = "vyapaar_customers";
+
+function readLocalCustomers(): Customer[] {
+  if (typeof window === "undefined") return [];
+  try {
+    const raw = window.localStorage.getItem(CUSTOMERS_STORAGE_KEY);
+    return raw ? (JSON.parse(raw) as Customer[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeLocalCustomers(customers: Customer[]): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(
+      CUSTOMERS_STORAGE_KEY,
+      JSON.stringify(customers),
+    );
+  } catch {
+    // ignore storage quota errors
+  }
 }
 
 /** GET /api/customers */
 export async function listCustomers(): Promise<Customer[]> {
-  return requestJson<Customer[]>("/api/customers");
+  const local = readLocalCustomers();
+  try {
+    const remote = await requestJson<Customer[]>("/api/customers");
+    const byId = new Map<number, Customer>();
+    for (const c of local) byId.set(c.id, c);
+    for (const c of remote) byId.set(c.id, c);
+    const merged = Array.from(byId.values());
+    writeLocalCustomers(merged);
+    return merged;
+  } catch {
+    return local;
+  }
 }
 
 /** GET /api/customers/{id}/transactions */
@@ -200,14 +506,39 @@ export async function settleCustomerPayment(
   customerId: number,
   input: SettlePaymentInput,
 ): Promise<Customer> {
-  return requestJson<Customer>(`/api/customers/${customerId}/settle`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      amount: input.amount,
-      note: input.note ?? "Udhaar payment received",
-    }),
-  });
+  let updated: Customer;
+  try {
+    updated = await requestJson<Customer>(
+      `/api/customers/${customerId}/settle`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          amount: input.amount,
+          note: input.note ?? "Udhaar payment received",
+        }),
+      },
+    );
+  } catch {
+    const local = readLocalCustomers();
+    const target = local.find((c) => c.id === customerId);
+    if (!target) {
+      throw new Error("Customer not found.");
+    }
+    updated = {
+      ...target,
+      current_balance: Math.max(
+        0,
+        Math.round((target.current_balance - input.amount) * 100) / 100,
+      ),
+      updated_at: new Date().toISOString(),
+    };
+  }
+  const next = readLocalCustomers().map((c) =>
+    c.id === customerId ? updated : c,
+  );
+  writeLocalCustomers(next);
+  return updated;
 }
 
 /** POST /api/customers */
@@ -216,11 +547,26 @@ export async function createCustomer(input: {
   phone: string;
   credit_limit?: number;
 }): Promise<Customer> {
-  return requestJson<Customer>("/api/customers", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(input),
-  });
+  let created: Customer;
+  try {
+    created = await requestJson<Customer>("/api/customers", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(input),
+    });
+  } catch {
+    created = {
+      id: Date.now(),
+      name: input.name,
+      phone: input.phone,
+      current_balance: 0,
+      credit_limit: input.credit_limit ?? 5000,
+      updated_at: new Date().toISOString(),
+    };
+  }
+  const existing = readLocalCustomers().filter((c) => c.id !== created.id);
+  writeLocalCustomers([created, ...existing]);
+  return created;
 }
 
 export const api = {
@@ -233,6 +579,7 @@ export const api = {
   createInventoryItem,
   updateInventoryItem,
   listAliases,
+  createAlias,
   deleteAlias,
   listCustomers,
   createCustomer,

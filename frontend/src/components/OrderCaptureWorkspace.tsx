@@ -94,6 +94,7 @@ export function OrderCaptureWorkspace({
   const [editingUpi, setEditingUpi] = useState(false);
   const [cashReceived, setCashReceived] = useState("");
   const [paidNow, setPaidNow] = useState("0");
+  const [udhaarLeft, setUdhaarLeft] = useState("");
 
   const [activeSlip, setActiveSlip] = useState<PrintSlipData | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -286,8 +287,10 @@ export function OrderCaptureWorkspace({
   );
 
   const selectedCustomer = customers.find((c) => c.id === customerId) || null;
-  const paidNowNum = Math.min(grandTotal, Math.max(0, parseFloat(paidNow) || 0));
-  const addedToUdhaar = Math.max(0, grandTotal - paidNowNum);
+  const parsedUdhaarLeft =
+    udhaarLeft === "" ? grandTotal : parseFloat(udhaarLeft) || 0;
+  const addedToUdhaar = Math.min(grandTotal, Math.max(0, parsedUdhaarLeft));
+  const paidNowNum = Math.max(0, grandTotal - addedToUdhaar);
   const cashReceivedNum = parseFloat(cashReceived) || 0;
   const changeToReturn = Math.max(0, cashReceivedNum - grandTotal);
 
@@ -323,14 +326,20 @@ export function OrderCaptureWorkspace({
     }
   }
 
-  function buildSlipData(orderNumber?: string): PrintSlipData {
+  function buildSlipData(
+    orderNumber?: string,
+    deliveryOtp?: string
+  ): PrintSlipData {
     return {
       orderNumber:
         orderNumber || extractedOrder?.order_number || "ORD-PREVIEW",
-      customerName: selectedCustomer?.name || "Walk-in Customer",
+      customerName:
+        selectedCustomer?.name ||
+        (customerType === "online" ? "Online Customer" : "Walk-in Customer"),
       customerType,
       phone: onlinePhone || selectedCustomer?.phone,
       deliveryNote: customerType === "online" ? deliveryNote : undefined,
+      deliveryOtp,
       paymentMode,
       upiUri: paymentMode === "upi" ? upiUri : undefined,
       grandTotal,
@@ -398,6 +407,76 @@ export function OrderCaptureWorkspace({
         if (!(err instanceof TypeError)) {
           throw err;
         }
+        if (paymentMode === "udhaar" && customerId && addedToUdhaar > 0) {
+          try {
+            const raw = window.localStorage.getItem("vyapaar_customers");
+            const list = raw ? JSON.parse(raw) : [];
+            const updatedList = list.map((c: Customer) =>
+              c.id === customerId
+                ? {
+                    ...c,
+                    current_balance:
+                      Math.round((c.current_balance + addedToUdhaar) * 100) /
+                      100,
+                  }
+                : c
+            );
+            window.localStorage.setItem(
+              "vyapaar_customers",
+              JSON.stringify(updatedList)
+            );
+          } catch {
+            // ignore storage errors
+          }
+        }
+      }
+
+      // Persist any newly mapped Hinglish phrases into Learned Aliases
+      for (const r of rows) {
+        if (r.was_corrected && r.inventory_item_id && r.raw_text.trim()) {
+          await api.createAlias({
+            raw_alias: r.raw_text,
+            inventory_item_id: r.inventory_item_id,
+            canonical_name: r.matched_name,
+          });
+        }
+      }
+
+      // Generate 4-digit Delivery OTP & save Online Delivery Order
+      let deliveryOtp: string | undefined;
+      if (customerType === "online") {
+        deliveryOtp = String(Math.floor(1000 + Math.random() * 9000));
+        try {
+          const rawOnline = window.localStorage.getItem("vyapaar_online_orders");
+          const existingOnline = rawOnline ? JSON.parse(rawOnline) : [];
+          const newOnlineOrder = {
+            id: Date.now(),
+            order_number: confirmedOrderNumber,
+            customer_name: selectedCustomer?.name || "Online Customer",
+            phone: onlinePhone || selectedCustomer?.phone || "",
+            delivery_note: deliveryNote,
+            delivery_otp: deliveryOtp,
+            delivery_status: "pending_delivery",
+            payment_mode: paymentMode,
+            total_amount: grandTotal,
+            created_at: new Date().toISOString(),
+            items: rows.map((r) => ({
+              matched_name: r.matched_name || r.raw_text,
+              quantity: Number(r.quantity) || 1,
+              unit: r.unit || "pcs",
+              line_total:
+                Math.round(
+                  (Number(r.quantity) || 1) * (Number(r.unit_price) || 0) * 100
+                ) / 100,
+            })),
+          };
+          window.localStorage.setItem(
+            "vyapaar_online_orders",
+            JSON.stringify([newOnlineOrder, ...existingOnline])
+          );
+        } catch {
+          // ignore storage errors
+        }
       }
 
       const learnedMsg =
@@ -405,9 +484,11 @@ export function OrderCaptureWorkspace({
           ? `Order ${confirmedOrderNumber} confirmed & ${aliasesLearned} new alias${
               aliasesLearned > 1 ? "es" : ""
             } learned.`
+          : deliveryOtp
+          ? `Order ${confirmedOrderNumber} confirmed · Delivery OTP: ${deliveryOtp}`
           : `Order ${confirmedOrderNumber} confirmed.`;
 
-      setActiveSlip(buildSlipData(confirmedOrderNumber));
+      setActiveSlip(buildSlipData(confirmedOrderNumber, deliveryOtp));
       setStep("idle");
       setExtractedOrder(null);
       setRawText("");
@@ -544,6 +625,12 @@ export function OrderCaptureWorkspace({
                             min="0.1"
                             step="0.1"
                             value={row.quantity === 0 ? "" : row.quantity}
+                            onKeyDown={(e) => {
+                              if (e.key === "Enter") {
+                                e.preventDefault();
+                                if (!submitting) handleConfirm();
+                              }
+                            }}
                             onChange={(e) =>
                               updateRow(idx, {
                                 quantity:
@@ -604,49 +691,38 @@ export function OrderCaptureWorkspace({
             {/* Checkout & Payment Controls */}
             <div className="mt-5 space-y-4 border-t border-border pt-4">
               <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-                {/* Customer Type & Picker */}
+                {/* Customer Picker */}
                 <div className="space-y-3 rounded-xl border border-border bg-background p-3.5">
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                      Customer Type
-                    </span>
-                    <div className="flex rounded-lg border border-border bg-card p-0.5">
-                      <button
-                        type="button"
-                        onClick={() => setCustomerType("offline")}
-                        className={`h-7 rounded-md px-2.5 text-xs font-medium transition-colors ${
-                          customerType === "offline"
-                            ? "bg-primary text-white"
-                            : "text-muted-foreground hover:text-foreground"
-                        }`}
-                      >
-                        Offline (Walk-in)
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setCustomerType("online")}
-                        className={`h-7 rounded-md px-2.5 text-xs font-medium transition-colors ${
-                          customerType === "online"
-                            ? "bg-primary text-white"
-                            : "text-muted-foreground hover:text-foreground"
-                        }`}
-                      >
-                        Online (WhatsApp)
-                      </button>
-                    </div>
-                  </div>
+                  <span className="block text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                    Customer
+                  </span>
 
                   <div className="flex items-center gap-2">
                     <select
-                      value={customerId ?? ""}
-                      onChange={(e) =>
-                        setCustomerId(
-                          e.target.value ? Number(e.target.value) : null
-                        )
+                      value={
+                        customerId !== null
+                          ? String(customerId)
+                          : customerType === "online"
+                          ? "online"
+                          : ""
                       }
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        if (val === "") {
+                          setCustomerId(null);
+                          setCustomerType("offline");
+                        } else if (val === "online") {
+                          setCustomerId(null);
+                          setCustomerType("online");
+                        } else {
+                          setCustomerId(Number(val));
+                          setCustomerType("offline");
+                        }
+                      }}
                       className="h-9 flex-1 rounded-lg border border-border bg-card px-2.5 text-sm text-foreground focus:border-primary focus:outline-none"
                     >
                       <option value="">Walk-in Customer</option>
+                      <option value="online">Online Customer</option>
                       {customers.map((c) => (
                         <option key={c.id} value={c.id}>
                           {c.name} (Bal: ₹{c.current_balance})
@@ -669,6 +745,12 @@ export function OrderCaptureWorkspace({
                         type="text"
                         placeholder="Customer Name"
                         value={newCustName}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter") {
+                            e.preventDefault();
+                            handleCreateInlineCustomer();
+                          }
+                        }}
                         onChange={(e) => setNewCustName(e.target.value)}
                         className="h-8 min-w-[120px] flex-1 rounded-md border border-border bg-card px-2 text-xs focus:border-primary focus:outline-none"
                       />
@@ -676,6 +758,12 @@ export function OrderCaptureWorkspace({
                         type="text"
                         placeholder="Phone"
                         value={newCustPhone}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter") {
+                            e.preventDefault();
+                            handleCreateInlineCustomer();
+                          }
+                        }}
                         onChange={(e) => setNewCustPhone(e.target.value)}
                         className="h-8 w-28 rounded-md border border-border bg-card px-2 text-xs focus:border-primary focus:outline-none"
                       />
@@ -804,35 +892,59 @@ export function OrderCaptureWorkspace({
                   )}
 
                   {paymentMode === "udhaar" && (
-                    <div className="space-y-2 rounded-lg border border-amber-200 bg-amber-50/40 p-3 text-xs">
-                      {!selectedCustomer ? (
-                        <p className="font-medium text-amber-800">
-                          Select or create a named customer above to record
-                          Udhaar.
-                        </p>
-                      ) : (
+                    <div className="space-y-2.5 rounded-lg border border-amber-200 bg-amber-50/40 p-3 text-xs">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <select
+                          value={customerId ?? ""}
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            setCustomerId(val ? Number(val) : null);
+                            if (val) setCustomerType("offline");
+                          }}
+                          className="h-8 min-w-0 flex-1 rounded-md border border-border bg-card px-2 text-xs text-foreground focus:border-primary focus:outline-none"
+                        >
+                          <option value="">Select Khata Customer...</option>
+                          {customers.map((c) => (
+                            <option key={c.id} value={c.id}>
+                              {c.name} (Bal: ₹{c.current_balance})
+                            </option>
+                          ))}
+                        </select>
+                        <button
+                          type="button"
+                          onClick={() => setShowNewCustomer((v) => !v)}
+                          className="inline-flex h-8 shrink-0 whitespace-nowrap items-center gap-1 rounded-md border border-amber-300 bg-white px-2.5 text-xs font-medium text-amber-900 hover:bg-amber-100/60"
+                        >
+                          <UserPlus className="h-3.5 w-3.5" />
+                          + Add
+                        </button>
+                      </div>
+
+                      {selectedCustomer && (
                         <>
                           <div className="flex items-center justify-between gap-2">
                             <span className="text-muted-foreground">
-                              Paid Now (₹):
+                              Amount Left to Pay / Add to Udhaar (₹):
                             </span>
-                            <div className="flex items-center gap-1.5">
-                              <input
-                                type="number"
-                                min="0"
-                                max={grandTotal}
-                                value={paidNow}
-                                onChange={(e) => setPaidNow(e.target.value)}
-                                className="h-7 w-20 rounded border border-border bg-card px-2 text-xs tabular-nums"
-                              />
-                              <button
-                                type="button"
-                                onClick={() => setPaidNow("0")}
-                                className="rounded bg-amber-100 px-2 py-1 text-[11px] font-medium text-amber-900 hover:bg-amber-200"
-                              >
-                                ₹0 / Full Udhaar
-                              </button>
-                            </div>
+                            <input
+                              type="number"
+                              min="0"
+                              max={grandTotal}
+                              step="0.5"
+                              value={
+                                udhaarLeft === ""
+                                  ? grandTotal.toFixed(2)
+                                  : udhaarLeft
+                              }
+                              onChange={(e) => setUdhaarLeft(e.target.value)}
+                              className="h-7 w-24 rounded border border-border bg-card px-2 text-xs font-semibold tabular-nums"
+                            />
+                          </div>
+                          <div className="flex justify-between text-[11px] text-muted-foreground tabular-nums">
+                            <span>Paid Now (Grand Total − Amount Left):</span>
+                            <span className="font-medium text-foreground">
+                              ₹{paidNowNum.toFixed(2)}
+                            </span>
                           </div>
                           <div className="space-y-0.5 border-t border-amber-200/70 pt-2 tabular-nums">
                             <div className="flex justify-between text-muted-foreground">
@@ -847,7 +959,8 @@ export function OrderCaptureWorkspace({
                             </div>
                             <div className="flex justify-between font-bold text-foreground">
                               <span>
-                                New Total ({selectedCustomer.name}):
+                                Total Udhaar in {selectedCustomer.name}&apos;s
+                                Name:
                               </span>
                               <span>
                                 ₹
@@ -971,28 +1084,16 @@ export function OrderCaptureWorkspace({
               id="order-text"
               rows={6}
               value={rawText}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && !e.shiftKey) {
+                  e.preventDefault();
+                  if (hasValidInput && !isProcessing) handleExtract();
+                }
+              }}
               onChange={(e) => setRawText(e.target.value)}
               placeholder="e.g., 2kg chini, 1 amul butter 100g, 5 maggi, 2 choti gold"
               className="mt-4 w-full rounded-xl border border-border bg-background p-3.5 text-sm leading-relaxed text-foreground placeholder:text-muted-foreground transition-colors focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/15"
             />
-          </div>
-
-          {/* Clickable Sample Order Chips */}
-          <div className="mt-3 flex flex-wrap items-center gap-2">
-            <span className="text-xs font-medium text-muted-foreground">
-              Try sample:
-            </span>
-            {SAMPLE_ORDERS.map((sample) => (
-              <button
-                key={sample.label}
-                type="button"
-                onClick={() => setRawText(sample.text)}
-                className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50/70 px-3 py-1 text-xs font-medium text-primary transition-colors hover:bg-emerald-100/80"
-              >
-                <Sparkles className="h-3 w-3" />
-                {sample.label}
-              </button>
-            ))}
           </div>
         </div>
 

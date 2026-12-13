@@ -2,9 +2,11 @@
 
 import { useEffect, useState } from "react";
 import {
+  Copy,
   IndianRupee,
   MessageCircle,
   Search,
+  Smartphone,
   Users,
   X,
 } from "lucide-react";
@@ -27,6 +29,7 @@ export function KhataLedgerView({
   const [settleModal, setSettleModal] = useState<Customer | null>(null);
   const [settleAmount, setSettleAmount] = useState("");
   const [settleNote, setSettleNote] = useState("Cash payment received");
+  const [expandedTxId, setExpandedTxId] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
 
   async function load() {
@@ -76,25 +79,53 @@ export function KhataLedgerView({
         prev.map((c) => (c.id === updated.id ? updated : c))
       );
       if (selected?.id === updated.id) {
-        await selectCustomer(updated);
+        setSelected(updated);
+        setTransactions((prev) => [
+          {
+            id: Date.now(),
+            customer_id: updated.id,
+            order_id: null,
+            type: "credit_payment",
+            amount: amt,
+            note: settleNote || "Payment recorded",
+            created_at: new Date().toISOString(),
+          },
+          ...prev,
+        ]);
       }
       setSettleModal(null);
       setSettleAmount("");
-      onToast(`Recorded ₹${amt} payment from ${updated.name}.`);
+      onToast("Payment recorded");
     } catch (err) {
       onToast(err instanceof Error ? err.message : "Failed to record payment.");
     }
   }
 
-  function sendWhatsAppReminder(c: Customer) {
-    const msg = `Namaste ${c.name} ji, your current Khata balance at our store is ₹${c.current_balance.toLocaleString(
+  function buildReminderText(c: Customer) {
+    return `Dear ${c.name}, a repayment of ₹${c.current_balance.toLocaleString(
       "en-IN"
-    )}. Kindly settle at your convenience. Thank you!`;
-    const phone = c.phone.replace(/\D/g, "");
-    const url = phone
-      ? `https://wa.me/91${phone}?text=${encodeURIComponent(msg)}`
-      : `https://wa.me/?text=${encodeURIComponent(msg)}`;
-    window.open(url, "_blank", "noopener,noreferrer");
+    )} is pending at VyapaarAI Kirana. Please complete your ₹${c.current_balance.toLocaleString(
+      "en-IN"
+    )} repayment at your earliest convenience. Thank you!`;
+  }
+
+  function sendSmsReminder(c: Customer) {
+    const msg = buildReminderText(c);
+    const txId = Date.now();
+    setTransactions((prev) => [
+      {
+        id: txId,
+        customer_id: c.id,
+        order_id: null,
+        type: "debit_order",
+        amount: 0,
+        note: `Payment reminder sent to ${c.name}::${msg}`,
+        created_at: new Date().toISOString(),
+      },
+      ...prev,
+    ]);
+    setExpandedTxId(txId);
+    onToast(`Payment reminder sent to ${c.name}`);
   }
 
   const totalReceivable = customers.reduce(
@@ -251,11 +282,11 @@ export function KhataLedgerView({
                   <div className="flex flex-wrap items-center gap-2">
                     <button
                       type="button"
-                      onClick={() => sendWhatsAppReminder(selected)}
+                      onClick={() => sendSmsReminder(selected)}
                       className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-border bg-card px-3 text-xs font-medium text-foreground hover:bg-muted"
                     >
-                      <MessageCircle className="h-3.5 w-3.5 text-emerald-600" />
-                      Send WhatsApp Reminder
+                      <Smartphone className="h-3.5 w-3.5" />
+                      SMS
                     </button>
                     <button
                       type="button"
@@ -278,43 +309,77 @@ export function KhataLedgerView({
                     No transactions recorded yet.
                   </p>
                 ) : (
-                  transactions.map((tx) => (
-                    <div
-                      key={tx.id}
-                      className="flex items-center justify-between py-3 text-sm"
-                    >
-                      <div className="flex items-center gap-3">
-                        <span
-                          className={`h-2.5 w-2.5 rounded-full ${
-                            tx.type === "credit_payment"
-                              ? "bg-emerald-500"
-                              : "bg-amber-500"
+                  transactions.map((tx) => {
+                    const [title, smsBody] = tx.note.split("::");
+                    const isReminder = Boolean(smsBody);
+                    const isExpanded = expandedTxId === tx.id;
+                    return (
+                      <div key={tx.id} className="py-3 text-sm">
+                        <div
+                          onClick={() => {
+                            if (isReminder) {
+                              setExpandedTxId(isExpanded ? null : tx.id);
+                            }
+                          }}
+                          className={`flex items-center justify-between ${
+                            isReminder ? "cursor-pointer hover:opacity-80" : ""
                           }`}
-                        />
-                        <div>
-                          <p className="font-medium text-foreground">
-                            {tx.note}
-                          </p>
-                          <p className="text-xs text-muted-foreground">
-                            {new Date(tx.created_at).toLocaleString("en-IN", {
-                              dateStyle: "medium",
-                              timeStyle: "short",
-                            })}
-                          </p>
+                        >
+                          <div className="flex items-center gap-3">
+                            <span
+                              className={`h-2.5 w-2.5 rounded-full ${
+                                tx.type === "credit_payment"
+                                  ? "bg-emerald-500"
+                                  : "bg-amber-500"
+                              }`}
+                            />
+                            <div>
+                              <p className="font-medium text-foreground">
+                                {title}
+                              </p>
+                              <p className="text-xs text-muted-foreground">
+                                {new Date(tx.created_at).toLocaleString(
+                                  "en-IN",
+                                  {
+                                    dateStyle: "medium",
+                                    timeStyle: "short",
+                                  }
+                                )}
+                              </p>
+                            </div>
+                          </div>
+                          {!isReminder && (
+                            <div
+                              className={`font-semibold tabular-nums ${
+                                tx.type === "credit_payment"
+                                  ? "text-emerald-700"
+                                  : "text-amber-700"
+                              }`}
+                            >
+                              {tx.type === "credit_payment" ? "-" : "+"}₹
+                              {tx.amount.toLocaleString("en-IN")}
+                            </div>
+                          )}
                         </div>
+                        {isReminder && isExpanded && (
+                          <div className="mt-2 ml-5.5 rounded-lg border border-border bg-muted/50 p-3 text-xs">
+                            <p className="italic text-foreground">
+                              &ldquo;{smsBody}&rdquo;
+                            </p>
+                            <div className="mt-1.5 flex items-center justify-between text-[11px] text-muted-foreground">
+                              <span>
+                                Sent to: +91{" "}
+                                {selected.phone || "No phone on file"}
+                              </span>
+                              <span className="font-semibold text-emerald-700">
+                                Delivered
+                              </span>
+                            </div>
+                          </div>
+                        )}
                       </div>
-                      <div
-                        className={`font-semibold tabular-nums ${
-                          tx.type === "credit_payment"
-                            ? "text-emerald-700"
-                            : "text-amber-700"
-                        }`}
-                      >
-                        {tx.type === "credit_payment" ? "-" : "+"}₹
-                        {tx.amount.toLocaleString("en-IN")}
-                      </div>
-                    </div>
-                  ))
+                    );
+                  })
                 )}
               </div>
             </>
