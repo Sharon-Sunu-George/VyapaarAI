@@ -61,6 +61,16 @@ export interface ExtractOrderInput {
   customerId?: number | null;
 }
 
+export interface InventoryItemCreateInput {
+  sku: string;
+  canonical_name: string;
+  category?: string;
+  unit?: string;
+  unit_price: number;
+  stock_qty: number;
+  low_stock_threshold?: number;
+}
+
 export interface InventoryItemPatch {
   stock_qty?: number;
   unit_price?: number;
@@ -136,6 +146,17 @@ export async function listInventory(
   return requestJson<InventoryItem[]>(`/api/inventory${query}`);
 }
 
+/** POST /api/inventory */
+export async function createInventoryItem(
+  input: InventoryItemCreateInput,
+): Promise<InventoryItem> {
+  return requestJson<InventoryItem>("/api/inventory", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(input),
+  });
+}
+
 /** PATCH /api/inventory/{id} */
 export async function updateInventoryItem(
   id: number,
@@ -196,6 +217,7 @@ export const api = {
   getDashboardInsights,
   seedDatabase,
   listInventory,
+  createInventoryItem,
   updateInventoryItem,
   listAliases,
   deleteAlias,
