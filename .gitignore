@@ -227,6 +227,11 @@ __marimo__/
 # VyapaarAI Project Additions
 # ==============================================================================
 
+# The `lib/` rule above is a Python packaging pattern, but it also matches the
+# Next.js source folder `frontend/src/lib`, which silently kept the app's API
+# helpers out of Git. Re-include that directory explicitly.
+!/frontend/src/lib/
+
 # Environment variables and secrets
 .env.*
 !.env.example
