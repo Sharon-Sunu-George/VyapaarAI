@@ -154,16 +154,30 @@ function deterministicFallbackParse(
 
 export async function POST(req: NextRequest) {
   try {
-    const body = await req.json();
-    const rawText: string = (body.rawText || "").trim();
-    const imageBase64: string | undefined = body.imageBase64;
-    const imageMimeType: string = body.imageMimeType || "image/jpeg";
-    const inventory: InventoryContextItem[] = Array.isArray(body.inventory)
-      ? body.inventory
-      : [];
-    const aliases: AliasContextItem[] = Array.isArray(body.aliases)
-      ? body.aliases
-      : [];
+    const contentType = req.headers.get("content-type") || "";
+    let rawText = "";
+    let imageBase64: string | undefined;
+    let imageMimeType = "image/jpeg";
+    let inventory: InventoryContextItem[] = [];
+    let aliases: AliasContextItem[] = [];
+
+    if (contentType.includes("multipart/form-data")) {
+      const formData = await req.formData();
+      rawText = String(formData.get("raw_text") || formData.get("rawText") || "").trim();
+      const file = formData.get("file");
+      if (file instanceof File && file.size > 0) {
+        const buf = Buffer.from(await file.arrayBuffer());
+        imageBase64 = buf.toString("base64");
+        imageMimeType = file.type || "image/jpeg";
+      }
+    } else {
+      const body = await req.json();
+      rawText = String(body.rawText || body.raw_text || "").trim();
+      imageBase64 = body.imageBase64;
+      imageMimeType = body.imageMimeType || "image/jpeg";
+      inventory = Array.isArray(body.inventory) ? body.inventory : [];
+      aliases = Array.isArray(body.aliases) ? body.aliases : [];
+    }
 
     if (!rawText && !imageBase64) {
       return NextResponse.json(
