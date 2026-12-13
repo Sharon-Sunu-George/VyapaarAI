@@ -161,9 +161,20 @@ export function OrderCaptureWorkspace({
         }),
       });
 
-      const aiData = await aiRes.json();
+      const rawBody = await aiRes.text();
+      let aiData: Record<string, unknown> = {};
+      try {
+        aiData = JSON.parse(rawBody) as Record<string, unknown>;
+      } catch {
+        throw new Error(
+          `AI extraction failed (${aiRes.status}): ${rawBody.slice(0, 120)}`,
+        );
+      }
       if (!aiRes.ok) {
-        throw new Error(aiData?.error || "AI extraction failed.");
+        throw new Error(
+          (typeof aiData?.error === "string" && aiData.error) ||
+            `AI extraction failed (${aiRes.status}).`,
+        );
       }
 
       if (aiData.fallbackUsed && aiData.fallbackReason) {
