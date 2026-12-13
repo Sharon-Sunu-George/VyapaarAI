@@ -186,7 +186,11 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const apiKey = (process.env.GEMINI_API_KEY || "").trim();
+    const apiKey = (
+      process.env.GEMINI_API_KEY ||
+      process.env.gemini_api_key ||
+      ""
+    ).trim();
     if (!apiKey) {
       if (rawText) {
         const fallback = deterministicFallbackParse(rawText, inventory, aliases);
