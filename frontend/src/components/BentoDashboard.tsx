@@ -32,18 +32,29 @@ export function BentoDashboard({
   const [data, setData] = useState<DashboardInsights | null>(null);
   const [loading, setLoading] = useState(true);
   const [seeding, setSeeding] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
 
-  async function load() {
-    setLoading(true);
+  async function load(showToast = false) {
+    if (showToast) setRefreshing(true);
+    else setLoading(true);
     try {
-      const res = await api.getDashboardInsights();
+      const [res] = await Promise.all([
+        api.getDashboardInsights(),
+        showToast
+          ? new Promise((resolve) => setTimeout(resolve, 500))
+          : Promise.resolve(),
+      ]);
       setData(res);
+      if (showToast) {
+        onToast("Dashboard synced & refreshed");
+      }
     } catch (err) {
       onToast(
         err instanceof Error ? err.message : "Failed to load dashboard."
       );
     } finally {
       setLoading(false);
+      setRefreshing(false);
     }
   }
 
@@ -147,12 +158,15 @@ export function BentoDashboard({
             </button>
             <button
               type="button"
-              onClick={load}
-              className="inline-flex h-11 w-11 items-center justify-center rounded-xl border border-white/20 bg-white/10 text-white backdrop-blur-sm transition-colors hover:bg-white/20"
-              title="Refresh dashboard"
-              aria-label="Refresh dashboard"
+              onClick={() => load(true)}
+              disabled={refreshing}
+              className="inline-flex h-11 w-11 items-center justify-center rounded-xl border border-white/20 bg-white/10 text-white backdrop-blur-sm transition-colors hover:bg-white/20 disabled:opacity-60"
+              title="Refresh Dashboard"
+              aria-label="Refresh Dashboard"
             >
-              <RefreshCw className="h-4 w-4" />
+              <RefreshCw
+                className={`h-4 w-4 ${refreshing ? "animate-spin" : ""}`}
+              />
             </button>
           </div>
         </div>

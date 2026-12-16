@@ -179,6 +179,21 @@ export async function POST(req: NextRequest) {
       aliases = Array.isArray(body.aliases) ? body.aliases : [];
     }
 
+    const ALLOWED_IMAGE_MIMES = new Set([
+      "image/jpeg",
+      "image/png",
+      "image/webp",
+    ]);
+
+    if (imageBase64 && !ALLOWED_IMAGE_MIMES.has(imageMimeType)) {
+      return NextResponse.json(
+        {
+          error: `Unsupported image format (${imageMimeType}). Please upload a JPEG, PNG, or WebP image.`,
+        },
+        { status: 415 }
+      );
+    }
+
     if (!rawText && !imageBase64) {
       return NextResponse.json(
         { error: "Provide either rawText or an image." },
@@ -217,16 +232,20 @@ Learned Aliases: ${JSON.stringify(aliases.slice(0, 80))}
 
 Rules:
 1. Understand Hinglish quantities & slang (e.g., "adha kilo" = 0.5 kg, "ek packet" = 1 pkt, "chini" = sugar, "doodh" = milk).
-2. If an item matches a Learned Alias, set matchSource="memory" and confidence="high".
-3. If an item matches an Inventory SKU, set matchSource="inventory" and use its exact id, canonical_name, unit, and unit_price.
-4. Never hallucinate prices or fake SKU IDs. If no match exists, set matchedSkuId=null, unitPrice=0, lineTotal=0, confidence="low", matchSource="unmatched".`;
+2. For handwritten parchi images, carefully read product names, quantities, and units. If handwriting, quantity, or item name is unclear or ambiguous, set confidence="low" and NEVER silently guess unreadable quantities.
+3. If an item matches a Learned Alias, set matchSource="memory" and confidence="high".
+4. If an item matches an Inventory SKU, set matchSource="inventory" and use its exact id, canonical_name, unit, and unit_price.
+5. Never hallucinate prices or fake SKU IDs. If no match exists, set matchedSkuId=null, unitPrice=0, lineTotal=0, confidence="low", matchSource="unmatched".`;
 
     const parts: Array<Record<string, unknown>> = [{ text: systemPrompt }];
     if (rawText) {
       parts.push({ text: `Customer Order Text:\n${rawText}` });
     }
     if (imageBase64) {
-      const cleanBase64 = imageBase64.replace(/^data:image\/[a-zA-Z+]+;base64,/, "");
+      const cleanBase64 = imageBase64.replace(
+        /^data:image\/[a-zA-Z0-9+.-]+;base64,/,
+        ""
+      );
       parts.push({
         inlineData: {
           mimeType: imageMimeType,
@@ -236,7 +255,7 @@ Rules:
     }
 
     const geminiRes = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${apiKey}`,
+      `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent?key=${apiKey}`,
       {
         method: "POST",
         headers: { "Content-Type": "application/json" },
