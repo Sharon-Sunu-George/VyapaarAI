@@ -16,7 +16,7 @@ export interface InventoryItem {
   low_stock_threshold: number;
   updated_at: string;
   is_low_stock: boolean;
-  expiry_date?: string;
+  expiry_date?: string | null;
 }
 
 export interface MerchantAlias {

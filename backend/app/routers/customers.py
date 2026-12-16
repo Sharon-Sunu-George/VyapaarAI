@@ -32,6 +32,33 @@ async def create_customer(
     return customer
 
 
+@router.post("/{customer_id}/udhaar", response_model=CustomerRead)
+async def record_customer_udhaar(
+    customer_id: int,
+    payload: SettlePaymentRequest,
+    db: AsyncSession = Depends(get_db),
+) -> Customer:
+    customer = (
+        await db.execute(select(Customer).where(Customer.id == customer_id))
+    ).scalars().first()
+    if not customer:
+        raise HTTPException(status_code=404, detail="Customer not found.")
+
+    customer.current_balance = round(customer.current_balance + payload.amount, 2)
+    db.add(
+        LedgerTransaction(
+            customer_id=customer.id,
+            order_id=None,
+            type="debit_order",
+            amount=payload.amount,
+            note=payload.note or "Manual Udhaar entry",
+        )
+    )
+    await db.commit()
+    await db.refresh(customer)
+    return customer
+
+
 @router.patch("/{customer_id}", response_model=CustomerRead)
 async def update_customer(
     customer_id: int, payload: CustomerUpdate, db: AsyncSession = Depends(get_db)
@@ -86,4 +113,4 @@ async def settle_customer_payment(
     )
     await db.commit()
     await db.refresh(customer)
-    return customer
+    return customer

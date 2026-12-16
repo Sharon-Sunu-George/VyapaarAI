@@ -69,11 +69,17 @@ export interface InventoryItemCreateInput {
   unit_price: number;
   stock_qty: number;
   low_stock_threshold?: number;
+  expiry_date?: string;
 }
 
 export interface InventoryItemPatch {
+  canonical_name?: string;
+  category?: string;
+  unit?: string;
   stock_qty?: number;
   unit_price?: number;
+  low_stock_threshold?: number;
+  expiry_date?: string | null;
 }
 
 export interface SettlePaymentInput {
@@ -116,6 +122,13 @@ export async function confirmOrder(
   });
 }
 
+export function saveOfflineOrder(order: Order): void {
+  const existing = readLocalJson<Order>("vyapaar_counter_orders").filter(
+    (o) => o.id !== order.id,
+  );
+  writeLocalJson("vyapaar_counter_orders", [order, ...existing]);
+}
+
 /** GET /api/orders?status=... */
 export async function listOrders(
   status: OrderStatus | "all" = "all",
@@ -125,6 +138,7 @@ export async function listOrders(
       status && status !== "all" ? `?status=${encodeURIComponent(status)}` : "";
     return await requestJson<Order[]>(`/api/orders${query}`);
   } catch {
+    const counter = readLocalJson<Order>("vyapaar_counter_orders");
     const online = readLocalJson<{
       id: number;
       order_number: string;
@@ -134,7 +148,7 @@ export async function listOrders(
       created_at: string;
       items: { matched_name: string; quantity: number; unit: string; line_total: number }[];
     }>("vyapaar_online_orders");
-    return online.map((o) => ({
+    const mappedOnline: Order[] = online.map((o) => ({
       id: o.id,
       order_number: o.order_number,
       customer_id: null,
@@ -159,6 +173,11 @@ export async function listOrders(
         was_corrected: false,
       })),
     }));
+    const all = [...counter, ...mappedOnline];
+    if (status && status !== "all") {
+      return all.filter((o) => o.status === status);
+    }
+    return all;
   }
 }
 
@@ -213,7 +232,10 @@ export async function getDashboardInsights(): Promise<DashboardInsights> {
 
 /** POST /api/seed */
 export async function seedDatabase(): Promise<SeedResponse> {
-  const sampleInventory: InventoryItem[] = [
+  try {
+    return await requestJson<SeedResponse>("/api/seed", { method: "POST" });
+  } catch {
+    const sampleInventory: InventoryItem[] = [
     {
       id: 101,
       sku: "SKU-CHINI-1K",
@@ -343,16 +365,13 @@ export async function seedDatabase(): Promise<SeedResponse> {
   ];
   writeLocalJson("vyapaar_online_orders", sampleOnlineOrders);
 
-  try {
-    return await requestJson<SeedResponse>("/api/seed", { method: "POST" });
-  } catch {
-    return {
-      message: "Loaded sample Kirana data across all tabs.",
-      inventory_count: sampleInventory.length,
-      aliases_count: 0,
-      customers_count: sampleCustomers.length,
-      orders_count: 1,
-    };
+  return {
+    message: "Loaded sample Kirana data across all tabs (offline mode).",
+    inventory_count: sampleInventory.length,
+    aliases_count: 0,
+    customers_count: sampleCustomers.length,
+    orders_count: 1,
+  };
   }
 }
 
@@ -471,6 +490,21 @@ export async function updateInventoryItem(
   }
 }
 
+/** DELETE /api/inventory/{id} */
+export async function deleteInventoryItem(id: number): Promise<void> {
+  try {
+    await requestJson<{ deleted: boolean; id: number }>(`/api/inventory/${id}`, {
+      method: "DELETE",
+    });
+  } catch {
+    // ignore if offline
+  }
+  const existing = readLocalJson<InventoryItem>(INVENTORY_STORAGE_KEY).filter(
+    (i) => i.id !== id,
+  );
+  writeLocalJson(INVENTORY_STORAGE_KEY, existing);
+}
+
 /** GET /api/aliases */
 export async function listAliases(): Promise<MerchantAlias[]> {
   const local = readLocalJson<MerchantAlias>(ALIASES_STORAGE_KEY);
@@ -493,29 +527,45 @@ export async function createAlias(input: {
   canonical_name: string;
 }): Promise<MerchantAlias> {
   const normalized = input.raw_alias.trim().toLowerCase();
-  const existing = readLocalJson<MerchantAlias>(ALIASES_STORAGE_KEY);
-  const found = existing.find((a) => a.raw_alias === normalized);
-  const aliasObj: MerchantAlias = found
-    ? {
-        ...found,
-        inventory_item_id: input.inventory_item_id,
-        canonical_name: input.canonical_name,
-        usage_count: found.usage_count + 1,
-        confidence_score: Math.min(0.99, found.confidence_score + 0.03),
-        last_used_at: new Date().toISOString(),
-      }
-    : {
-        id: Date.now(),
+  try {
+    const remote = await requestJson<MerchantAlias>("/api/aliases", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
         raw_alias: normalized,
         inventory_item_id: input.inventory_item_id,
-        canonical_name: input.canonical_name,
-        confidence_score: 0.92,
-        usage_count: 1,
-        last_used_at: new Date().toISOString(),
-      };
-  const next = [aliasObj, ...existing.filter((a) => a.raw_alias !== normalized)];
-  writeLocalJson(ALIASES_STORAGE_KEY, next);
-  return aliasObj;
+      }),
+    });
+    const existing = readLocalJson<MerchantAlias>(ALIASES_STORAGE_KEY).filter(
+      (a) => a.raw_alias !== normalized,
+    );
+    writeLocalJson(ALIASES_STORAGE_KEY, [remote, ...existing]);
+    return remote;
+  } catch {
+    const existing = readLocalJson<MerchantAlias>(ALIASES_STORAGE_KEY);
+    const found = existing.find((a) => a.raw_alias === normalized);
+    const aliasObj: MerchantAlias = found
+      ? {
+          ...found,
+          inventory_item_id: input.inventory_item_id,
+          canonical_name: input.canonical_name,
+          usage_count: found.usage_count + 1,
+          confidence_score: Math.min(0.99, found.confidence_score + 0.03),
+          last_used_at: new Date().toISOString(),
+        }
+      : {
+          id: Date.now(),
+          raw_alias: normalized,
+          inventory_item_id: input.inventory_item_id,
+          canonical_name: input.canonical_name,
+          confidence_score: 0.92,
+          usage_count: 1,
+          last_used_at: new Date().toISOString(),
+        };
+    const next = [aliasObj, ...existing.filter((a) => a.raw_alias !== normalized)];
+    writeLocalJson(ALIASES_STORAGE_KEY, next);
+    return aliasObj;
+  }
 }
 
 /** DELETE /api/aliases/{id} */
@@ -650,6 +700,84 @@ export async function createCustomer(input: {
   return created;
 }
 
+/** PATCH /api/customers/{id} */
+export async function updateCustomer(
+  customerId: number,
+  input: { name?: string; phone?: string; credit_limit?: number },
+): Promise<Customer> {
+  let updated: Customer;
+  try {
+    updated = await requestJson<Customer>(`/api/customers/${customerId}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(input),
+    });
+  } catch {
+    const local = readLocalCustomers();
+    const target = local.find((c) => c.id === customerId);
+    if (!target) {
+      throw new Error("Customer not found.");
+    }
+    updated = {
+      ...target,
+      ...input,
+      updated_at: new Date().toISOString(),
+    };
+  }
+  const next = readLocalCustomers().map((c) =>
+    c.id === customerId ? updated : c,
+  );
+  writeLocalCustomers(next);
+  return updated;
+}
+
+/** POST /api/customers/{id}/udhaar */
+export async function recordCustomerUdhaar(
+  customerId: number,
+  input: SettlePaymentInput,
+): Promise<Customer> {
+  let updated: Customer;
+  try {
+    updated = await requestJson<Customer>(
+      `/api/customers/${customerId}/udhaar`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          amount: input.amount,
+          note: input.note ?? "Manual Udhaar entry",
+        }),
+      },
+    );
+  } catch {
+    const local = readLocalCustomers();
+    const target = local.find((c) => c.id === customerId);
+    if (!target) {
+      throw new Error("Customer not found.");
+    }
+    updated = {
+      ...target,
+      current_balance: Math.round((target.current_balance + input.amount) * 100) / 100,
+      updated_at: new Date().toISOString(),
+    };
+  }
+  const next = readLocalCustomers().map((c) =>
+    c.id === customerId ? updated : c,
+  );
+  writeLocalCustomers(next);
+  return updated;
+}
+
+/** GET /health */
+export async function checkHealth(): Promise<boolean> {
+  try {
+    const res = await fetch(`${API_BASE_URL}/health`);
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
+
 export const api = {
   extractOrder,
   confirmOrder,
@@ -659,11 +787,16 @@ export const api = {
   listInventory,
   createInventoryItem,
   updateInventoryItem,
+  deleteInventoryItem,
+  saveOfflineOrder,
   listAliases,
   createAlias,
   deleteAlias,
   listCustomers,
   createCustomer,
+  updateCustomer,
   getCustomerTransactions,
   settleCustomerPayment,
+  recordCustomerUdhaar,
+  checkHealth,
 };

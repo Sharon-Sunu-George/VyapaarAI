@@ -11,6 +11,15 @@ from app.routers import aliases, customers, insights, inventory, orders
 async def lifespan(_: FastAPI):
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
+        # Backward-compatible column check for existing SQLite databases
+        cols = (
+            await conn.exec_driver_sql("PRAGMA table_info(inventory_items)")
+        ).fetchall()
+        col_names = {row[1] for row in cols}
+        if "expiry_date" not in col_names:
+            await conn.exec_driver_sql(
+                "ALTER TABLE inventory_items ADD COLUMN expiry_date VARCHAR(32)"
+            )
     yield
 
 

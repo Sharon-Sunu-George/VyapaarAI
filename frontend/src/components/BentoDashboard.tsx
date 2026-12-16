@@ -12,7 +12,6 @@ import {
   Package,
   PlusCircle,
   RefreshCw,
-  Sparkles,
   TrendingUp,
 } from "lucide-react";
 import { api } from "@/lib/api";
@@ -21,12 +20,14 @@ import type { DashboardInsights, WorkspaceTab } from "@/types/vyapaar";
 interface BentoDashboardProps {
   refreshKey: number;
   onNavigate: (tab: WorkspaceTab) => void;
+  onOpenMemory?: () => void;
   onToast: (msg: string) => void;
 }
 
 export function BentoDashboard({
   refreshKey,
   onNavigate,
+  onOpenMemory,
   onToast,
 }: BentoDashboardProps) {
   const [data, setData] = useState<DashboardInsights | null>(null);
@@ -114,11 +115,66 @@ export function BentoDashboard({
 
   const maxSkuRev =
     insights?.top_moving_skus.reduce((m, s) => Math.max(m, s.revenue), 0) || 1;
+  const isReturningUser = totalRev > 0 || aliasesCount > 0;
+  const pendingReviews = insights?.pending_reviews_count ?? 0;
 
   return (
     <div className="space-y-6 animate-fade-in">
-      {/* Hero Command Banner */}
-      <section className="relative overflow-hidden rounded-2xl border border-[#145336] bg-gradient-to-br from-[#176b45] via-[#125537] to-[#0b3823] p-6 text-white shadow-sm sm:p-7">
+      {pendingReviews > 0 && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-300 bg-warning-bg px-4 py-3 text-sm">
+          <div className="flex items-center gap-2.5 text-warning">
+            <AlertTriangle className="h-4 w-4 shrink-0" />
+            <span className="font-medium">
+              {pendingReviews} pending{" "}
+              {pendingReviews === 1 ? "order" : "orders"} waiting for review.
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={() => onNavigate("orders")}
+            className="min-h-[36px] rounded-lg bg-card px-3 text-xs font-semibold text-foreground shadow-sm hover:bg-muted"
+          >
+            Review Now
+          </button>
+        </div>
+      )}
+
+      {/* Hero Command Banner (Full for first-run, compact for returning) */}
+      {isReturningUser ? (
+        <section className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-border bg-card p-5">
+          <div>
+            <h1 className="text-xl font-bold tracking-tight text-foreground sm:text-2xl">
+              Counter Overview
+            </h1>
+            <p className="mt-0.5 text-sm text-muted-foreground">
+              Live sales, Khata credit, stock alerts, and Merchant Memory.
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2.5">
+            <button
+              type="button"
+              onClick={() => onNavigate("new-order")}
+              className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-primary px-5 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-primary-hover"
+            >
+              <PlusCircle className="h-4 w-4" />
+              New Order
+            </button>
+            <button
+              type="button"
+              onClick={() => load(true)}
+              disabled={refreshing}
+              className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl border border-border bg-background text-foreground transition-colors hover:bg-muted disabled:opacity-60"
+              title="Refresh Dashboard"
+              aria-label="Refresh Dashboard"
+            >
+              <RefreshCw
+                className={`h-4 w-4 ${refreshing ? "animate-spin" : ""}`}
+              />
+            </button>
+          </div>
+        </section>
+      ) : (
+        <section className="relative overflow-hidden rounded-2xl border border-[#286342] bg-gradient-to-br from-[#347A55] via-[#286342] to-[#1d4a31] p-6 text-white shadow-sm sm:p-7">
         <div
           aria-hidden="true"
           className="pointer-events-none absolute -right-16 -top-16 h-64 w-64 rounded-full bg-emerald-400/10 blur-3xl"
@@ -170,14 +226,15 @@ export function BentoDashboard({
             </button>
           </div>
         </div>
-      </section>
+        </section>
+      )}
 
       {/* Top 4 Bento KPI Tiles */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <div className="card-elevated rounded-xl border border-border bg-card p-5">
           <div className="flex items-center justify-between">
             <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-              Today&apos;s Revenue
+              Confirmed Sales
             </span>
             <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-50 text-primary">
               <IndianRupee className="h-4 w-4" />
@@ -244,10 +301,13 @@ export function BentoDashboard({
           </div>
         </button>
 
-        <div className="card-elevated relative overflow-hidden rounded-xl border border-emerald-200/80 bg-gradient-to-br from-emerald-50/60 via-card to-card p-5">
+        <button
+          type="button"
+          onClick={() => (onOpenMemory ? onOpenMemory() : onNavigate("inventory"))}
+          className="card-elevated card-elevated-interactive rounded-xl border border-border bg-card p-5 text-left"
+        >
           <div className="flex items-center justify-between">
-            <span className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-primary">
-              <Sparkles className="h-3.5 w-3.5" />
+            <span className="text-xs font-semibold uppercase tracking-wider text-primary">
               AI Auto-Match
             </span>
             <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary/10 text-primary">
@@ -273,7 +333,7 @@ export function BentoDashboard({
               ? `${aliasesCount} learned merchant aliases`
               : "0 aliases yet — confirm orders to train"}
           </div>
-        </div>
+        </button>
       </div>
 
       {/* Payment Mode Split Visualization */}
@@ -350,7 +410,7 @@ export function BentoDashboard({
             <h2 className="text-sm font-semibold text-foreground">
               Top-Moving SKUs
             </h2>
-            <Sparkles className="h-4 w-4 text-primary" />
+            <TrendingUp className="h-4 w-4 text-primary" />
           </div>
           <div className="mt-4 space-y-3.5">
             {insights?.top_moving_skus.length ? (
@@ -385,7 +445,7 @@ export function BentoDashboard({
               })
             ) : (
               <div className="flex flex-col items-center justify-center rounded-lg border border-dashed border-border bg-background px-4 py-7 text-center">
-                <Sparkles className="h-6 w-6 text-muted-foreground" />
+                <Package className="h-6 w-6 text-muted-foreground" />
                 <p className="mt-2 text-sm font-medium text-foreground">
                   No sales data yet
                 </p>
@@ -416,9 +476,11 @@ export function BentoDashboard({
           <div className="mt-4 divide-y divide-border">
             {insights?.low_stock_items.length ? (
               insights.low_stock_items.map((item) => (
-                <div
+                <button
                   key={item.id}
-                  className="flex items-center justify-between py-2.5 text-sm"
+                  type="button"
+                  onClick={() => onNavigate("inventory")}
+                  className="flex w-full items-center justify-between py-2.5 text-left text-sm transition-colors hover:bg-muted/40"
                 >
                   <div className="min-w-0 pr-3">
                     <p className="truncate font-medium text-foreground">
@@ -429,7 +491,7 @@ export function BentoDashboard({
                   <span className="inline-flex shrink-0 items-center rounded-md bg-amber-50 px-2.5 py-1 text-xs font-semibold tabular-nums text-amber-800">
                     {item.stock_qty} {item.unit} left
                   </span>
-                </div>
+                </button>
               ))
             ) : (
               <div className="flex flex-col items-center justify-center rounded-lg border border-dashed border-border bg-background px-4 py-7 text-center">

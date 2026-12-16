@@ -8,6 +8,8 @@ import {
   LayoutGrid,
   PlusCircle,
   Users,
+  Wifi,
+  WifiOff,
 } from "lucide-react";
 import { BentoDashboard } from "@/components/BentoDashboard";
 import { BrandMark } from "@/components/BrandMark";
@@ -15,8 +17,12 @@ import { InventoryMemoryView } from "@/components/InventoryMemoryView";
 import { KhataLedgerView } from "@/components/KhataLedgerView";
 import { OrderCaptureWorkspace } from "@/components/OrderCaptureWorkspace";
 import { OrdersHistoryView } from "@/components/OrdersHistoryView";
+import {
+  PrintSlipModal,
+  type PrintSlipData,
+} from "@/components/PrintSlipModal";
 import { api } from "@/lib/api";
-import type { WorkspaceTab } from "@/types/vyapaar";
+import type { Order, WorkspaceTab } from "@/types/vyapaar";
 
 const NAV_ITEMS: {
   id: WorkspaceTab;
@@ -26,15 +32,37 @@ const NAV_ITEMS: {
   { id: "overview", label: "Overview", icon: LayoutGrid },
   { id: "new-order", label: "New Order", icon: PlusCircle },
   { id: "orders", label: "Orders", icon: ClipboardList },
-  { id: "inventory", label: "Inventory", icon: BookOpen },
+  { id: "inventory", label: "Inventory & Memory", icon: BookOpen },
   { id: "khata", label: "Khata", icon: Users },
 ];
 
 export default function HomePage() {
   const [activeTab, setActiveTab] = useState<WorkspaceTab>("overview");
+  const [inventorySubTab, setInventorySubTab] = useState<"catalog" | "memory">(
+    "catalog"
+  );
   const [refreshKey, setRefreshKey] = useState(0);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
-  const [demoMenuOpen, setDemoMenuOpen] = useState(false);
+  const [confirmedSlip, setConfirmedSlip] = useState<PrintSlipData | null>(
+    null
+  );
+  const [resumeOrder, setResumeOrder] = useState<Order | null>(null);
+  const [isBackendOnline, setIsBackendOnline] = useState<boolean | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    const check = () => {
+      api.checkHealth().then((ok) => {
+        if (active) setIsBackendOnline(ok);
+      });
+    };
+    check();
+    const interval = window.setInterval(check, 30000);
+    return () => {
+      active = false;
+      window.clearInterval(interval);
+    };
+  }, [refreshKey]);
 
   useEffect(() => {
     if (!toastMessage) return;
@@ -47,10 +75,15 @@ export default function HomePage() {
     window.scrollTo({ top: 0, behavior: "auto" });
   }
 
-  function handleConfirmed(msg: string) {
+  function handleConfirmed(msg: string, slip?: PrintSlipData) {
     setRefreshKey((key) => key + 1);
     setToastMessage(msg);
-    navigate("overview");
+    setResumeOrder(null);
+    if (slip) {
+      setConfirmedSlip(slip);
+    } else {
+      navigate("overview");
+    }
   }
 
   return (
@@ -109,16 +142,28 @@ export default function HomePage() {
             })}
           </nav>
 
-          <div className="flex items-center gap-2.5">
-            <button
-              type="button"
-              onClick={() => navigate("new-order")}
-              className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-primary px-3 text-xs font-semibold text-white shadow-sm transition-colors hover:bg-primary-hover"
-            >
-              <PlusCircle className="h-3.5 w-3.5" />
-              <span className="hidden sm:inline">New Order</span>
-              <span className="sm:hidden">New</span>
-            </button>
+          <div className="flex items-center gap-2">
+            {isBackendOnline !== null && (
+              <span
+                title={
+                  isBackendOnline
+                    ? "Connected to VyapaarAI backend"
+                    : "Backend unreachable — using local browser storage"
+                }
+                className={`inline-flex h-8 items-center gap-1.5 rounded-full border px-2.5 text-xs font-medium ${
+                  isBackendOnline
+                    ? "border-border bg-success-bg text-success"
+                    : "border-border bg-warning-bg text-warning"
+                }`}
+              >
+                {isBackendOnline ? (
+                  <Wifi className="h-3.5 w-3.5" aria-hidden="true" />
+                ) : (
+                  <WifiOff className="h-3.5 w-3.5" aria-hidden="true" />
+                )}
+                <span>{isBackendOnline ? "Synced" : "Offline"}</span>
+              </span>
+            )}
           </div>
         </div>
       </header>
@@ -130,7 +175,14 @@ export default function HomePage() {
         {activeTab === "overview" && (
           <BentoDashboard
             refreshKey={refreshKey}
-            onNavigate={navigate}
+            onNavigate={(tab) => {
+              if (tab === "inventory") setInventorySubTab("catalog");
+              navigate(tab);
+            }}
+            onOpenMemory={() => {
+              setInventorySubTab("memory");
+              navigate("inventory");
+            }}
             onToast={setToastMessage}
           />
         )}
@@ -138,18 +190,25 @@ export default function HomePage() {
           <OrderCaptureWorkspace
             onConfirmed={handleConfirmed}
             onToast={setToastMessage}
+            initialOrder={resumeOrder}
+            onClearInitialOrder={() => setResumeOrder(null)}
           />
         )}
         {activeTab === "orders" && (
           <OrdersHistoryView
             refreshKey={refreshKey}
             onToast={setToastMessage}
+            onResumeOrder={(order) => {
+              setResumeOrder(order);
+              navigate("new-order");
+            }}
           />
         )}
         {activeTab === "inventory" && (
           <InventoryMemoryView
             refreshKey={refreshKey}
             onToast={setToastMessage}
+            initialSubTab={inventorySubTab}
           />
         )}
         {activeTab === "khata" && (
@@ -178,11 +237,27 @@ export default function HomePage() {
               }`}
             >
               <Icon className="h-4 w-4" />
-              <span>{item.label}</span>
+              <span>{item.id === "inventory" ? "Inventory" : item.label}</span>
             </button>
           );
         })}
       </nav>
+
+      {/* Post-Confirmation Receipt Modal */}
+      {confirmedSlip && (
+        <PrintSlipModal
+          slip={confirmedSlip}
+          onClose={() => setConfirmedSlip(null)}
+          onNewOrder={() => {
+            setConfirmedSlip(null);
+            navigate("new-order");
+          }}
+          onGoToOverview={() => {
+            setConfirmedSlip(null);
+            navigate("overview");
+          }}
+        />
+      )}
 
       {/* Toast Notification */}
       {toastMessage && (

@@ -1,11 +1,13 @@
 from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.database import get_db
-from app.models import MerchantAlias
+from app.models import InventoryItem, MerchantAlias
 from app.schemas import MerchantAliasRead
+from app.services.memory import learn_alias
 
 router = APIRouter(prefix="/api/aliases", tags=["aliases"])
 
@@ -30,6 +32,37 @@ async def list_aliases(db: AsyncSession = Depends(get_db)) -> list[MerchantAlias
         )
         for a in aliases
     ]
+
+
+class AliasCreateRequest(BaseModel):
+    raw_alias: str = Field(min_length=1)
+    inventory_item_id: int
+
+
+@router.post("", response_model=MerchantAliasRead)
+async def create_alias(
+    payload: AliasCreateRequest, db: AsyncSession = Depends(get_db)
+) -> MerchantAliasRead:
+    inv = (
+        await db.execute(
+            select(InventoryItem).where(InventoryItem.id == payload.inventory_item_id)
+        )
+    ).scalars().first()
+    if not inv:
+        raise HTTPException(status_code=404, detail="Inventory item not found.")
+
+    alias = await learn_alias(db, payload.raw_alias, inv.id)
+    await db.commit()
+    await db.refresh(alias)
+    return MerchantAliasRead(
+        id=alias.id,
+        raw_alias=alias.raw_alias,
+        inventory_item_id=alias.inventory_item_id,
+        canonical_name=inv.canonical_name,
+        confidence_score=alias.confidence_score,
+        usage_count=alias.usage_count,
+        last_used_at=alias.last_used_at,
+    )
 
 
 @router.delete("/{alias_id}")

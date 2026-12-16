@@ -14,6 +14,7 @@ import type { Order } from "@/types/vyapaar";
 interface OrdersHistoryViewProps {
   refreshKey: number;
   onToast: (msg: string) => void;
+  onResumeOrder?: (order: Order) => void;
 }
 
 interface OnlineDeliveryOrder {
@@ -33,6 +34,7 @@ interface OnlineDeliveryOrder {
 export function OrdersHistoryView({
   refreshKey,
   onToast,
+  onResumeOrder,
 }: OrdersHistoryViewProps) {
   const [orders, setOrders] = useState<Order[]>([]);
   const [onlineOrders, setOnlineOrders] = useState<OnlineDeliveryOrder[]>([]);
@@ -347,7 +349,12 @@ export function OrdersHistoryView({
 
       {/* Slide-over Bill Drawer */}
       {selectedOrder && (
-        <div className="fixed inset-0 z-50 flex justify-end bg-black/40 backdrop-blur-xs">
+        <div
+          className="fixed inset-0 z-50 flex justify-end bg-black/40 backdrop-blur-sm"
+          onMouseDown={(e) => {
+            if (e.target === e.currentTarget) setSelectedOrder(null);
+          }}
+        >
           <div className="flex h-full w-full max-w-md flex-col border-l border-border bg-card p-6 shadow-xl">
             <div className="flex items-center justify-between border-b border-border pb-4">
               <div>
@@ -412,10 +419,23 @@ export function OrdersHistoryView({
                   ₹{selectedOrder.total_amount.toLocaleString("en-IN")}
                 </span>
               </div>
+              {selectedOrder.status === "pending_review" && onResumeOrder && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const target = selectedOrder;
+                    setSelectedOrder(null);
+                    onResumeOrder(target);
+                  }}
+                  className="mt-3 inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl bg-amber-600 text-sm font-semibold text-white hover:bg-amber-700"
+                >
+                  Resume Review &amp; Confirm
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => shareOnWhatsApp(selectedOrder)}
-                className="mt-3 inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-primary text-sm font-semibold text-white hover:bg-primary-hover"
+                className="mt-3 inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl bg-primary text-sm font-semibold text-white hover:bg-primary-hover"
               >
                 <MessageCircle className="h-4 w-4" />
                 Share on WhatsApp

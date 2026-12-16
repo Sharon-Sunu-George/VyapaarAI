@@ -7,7 +7,12 @@ from sqlalchemy.orm import DeclarativeBase
 
 load_dotenv()
 
-DATABASE_URL = os.getenv("DATABASE_URL", "sqlite+aiosqlite:///./vyapaarai.db")
+default_db = (
+    "sqlite+aiosqlite:////tmp/vyapaar.db"
+    if os.getenv("VERCEL")
+    else "sqlite+aiosqlite:///./vyapaar.db"
+)
+DATABASE_URL = os.getenv("DATABASE_URL", default_db)
 
 engine = create_async_engine(
     DATABASE_URL,

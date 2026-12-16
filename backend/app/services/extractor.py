@@ -42,7 +42,16 @@ UNIT_ALIASES = {
 
 
 def extract_text_from_image_bytes(file_bytes: bytes) -> str:
-    """Run OCR on uploaded parchi image using Pillow + pytesseract if available."""
+    """Run OCR on uploaded parchi image using Gemini Vision first, then pytesseract fallback."""
+    try:
+        from services.adaption_client import extract_image_with_gemini
+
+        extracted_text, _, source = extract_image_with_gemini(file_bytes)
+        if source == "gemini_vision" and extracted_text.strip():
+            return extracted_text.strip()
+    except Exception:
+        pass
+
     try:
         from PIL import Image
         import pytesseract
@@ -127,9 +136,28 @@ def _parse_with_heuristics(raw_text: str) -> list[dict[str, Any]]:
 async def parse_order_text(raw_text: str) -> list[dict[str, Any]]:
     """Parse raw Hinglish/regional order text into structured line items.
 
-    Uses configured OpenAI-compatible/Ollama LLM endpoint if available,
-    falling back to the local offline Hinglish parser.
+    Uses CUSTOM_MODEL_URL -> Adaption SDK -> Gemini -> local offline Hinglish parser.
     """
+    try:
+        from services.adaption_client import extract_order_with_adaption
+
+        items, source = extract_order_with_adaption(raw_text)
+        if items and source in ("custom_model", "adaption", "gemini"):
+            return [
+                {
+                    "raw_text": it["raw_name"],
+                    "raw_name": it["raw_name"],
+                    "qty": float(it.get("quantity", 1.0)),
+                    "unit": UNIT_ALIASES.get(
+                        str(it.get("unit", "pcs")).lower(),
+                        str(it.get("unit", "pcs")),
+                    ),
+                }
+                for it in items
+            ]
+    except Exception:
+        pass
+
     if LLM_BASE_URL:
         try:
             prompt = (

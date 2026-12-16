@@ -31,6 +31,7 @@ class InventoryItemBase(BaseModel):
     unit_price: float = Field(ge=0)
     stock_qty: float = Field(ge=0)
     low_stock_threshold: float = Field(default=5.0, ge=0)
+    expiry_date: Optional[str] = None
 
 
 class InventoryItemCreate(InventoryItemBase):
@@ -44,6 +45,7 @@ class InventoryItemUpdate(BaseModel):
     unit_price: Optional[float] = Field(default=None, ge=0)
     stock_qty: Optional[float] = Field(default=None, ge=0)
     low_stock_threshold: Optional[float] = Field(default=None, ge=0)
+    expiry_date: Optional[str] = None
 
 
 class InventoryItemRead(InventoryItemBase):

@@ -1,4 +1,4 @@
-@import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap');
 
 @tailwind base;
 @tailwind components;
@@ -6,21 +6,22 @@
 
 :root {
   --font-noto-sans: 'Plus Jakarta Sans', system-ui, -apple-system, 'Segoe UI', sans-serif;
-  --color-background: #f8fafc;
-  --color-card: #ffffff;
-  --color-muted: #f1f5f9;
-  --color-foreground: #0f172a;
-  --color-muted-foreground: #64748b;
-  --color-border: #e2e8f0;
-  --color-primary: #059669;
-  --color-primary-hover: #047857;
-  --color-success: #15803d;
-  --color-success-bg: #dcfce7;
-  --color-warning: #b45309;
-  --color-warning-bg: #fef3c7;
-  --color-memory: #176b45;
-  --color-memory-bg: #e6f4ed;
-  --color-destructive: #dc2626;
+  --font-mono-code: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+  --color-background: #F8F7F3;
+  --color-card: #FFFFFF;
+  --color-muted: #F0EFE9;
+  --color-foreground: #242722;
+  --color-muted-foreground: #777970;
+  --color-border: #E8E6DF;
+  --color-primary: #347A55;
+  --color-primary-hover: #286342;
+  --color-success: #286342;
+  --color-success-bg: #E8F3EA;
+  --color-warning: #B77928;
+  --color-warning-bg: #FFF4DF;
+  --color-memory: #347A55;
+  --color-memory-bg: #E8F3EA;
+  --color-destructive: #B94A45;
 }
 
 @layer base {

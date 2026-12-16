@@ -41,6 +41,7 @@ class InventoryItem(Base):
     unit_price: Mapped[float] = mapped_column(Float, default=0.0, nullable=False)
     stock_qty: Mapped[float] = mapped_column(Float, default=0.0, nullable=False)
     low_stock_threshold: Mapped[float] = mapped_column(Float, default=5.0, nullable=False)
+    expiry_date: Mapped[Optional[str]] = mapped_column(String(32), nullable=True)
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=utc_now, onupdate=utc_now
     )

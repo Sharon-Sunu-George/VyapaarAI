@@ -1,7 +1,8 @@
 "use client";
 
+import { useEffect } from "react";
 import { QRCodeSVG } from "qrcode.react";
-import { Copy, MessageCircle, Printer, Smartphone, X } from "lucide-react";
+import { Copy, LayoutGrid, MessageCircle, PlusCircle, Printer, Smartphone, X } from "lucide-react";
 import type { PaymentMode } from "@/types/vyapaar";
 
 export interface SlipItem {
@@ -31,9 +32,23 @@ export interface PrintSlipData {
 interface PrintSlipModalProps {
   slip: PrintSlipData;
   onClose: () => void;
+  onNewOrder?: () => void;
+  onGoToOverview?: () => void;
 }
 
-export function PrintSlipModal({ slip, onClose }: PrintSlipModalProps) {
+export function PrintSlipModal({
+  slip,
+  onClose,
+  onNewOrder,
+  onGoToOverview,
+}: PrintSlipModalProps) {
+  useEffect(() => {
+    function handleKeyDown(e: KeyboardEvent) {
+      if (e.key === "Escape") onClose();
+    }
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [onClose]);
   function handleWhatsAppShare() {
     const lines = slip.items
       .map(
@@ -55,7 +70,12 @@ export function PrintSlipModal({ slip, onClose }: PrintSlipModalProps) {
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-xs">
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-sm"
+      onMouseDown={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
       <div className="flex max-h-[92vh] w-full max-w-md flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-2xl">
         {/* Modal Top Bar (hidden on print) */}
         <div className="no-print flex items-center justify-between border-b border-border px-5 py-3.5">
@@ -269,11 +289,31 @@ export function PrintSlipModal({ slip, onClose }: PrintSlipModalProps) {
           <button
             type="button"
             onClick={() => window.print()}
-            className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-primary px-4 text-xs font-semibold text-white hover:bg-primary-hover"
+            className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-primary px-4 text-xs font-semibold text-white hover:bg-primary-hover"
           >
             <Printer className="h-4 w-4" />
-            Print Bill
+            Print Slip
           </button>
+          {onNewOrder && (
+            <button
+              type="button"
+              onClick={onNewOrder}
+              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-border bg-card px-3.5 text-xs font-semibold text-foreground hover:bg-muted"
+            >
+              <PlusCircle className="h-4 w-4 text-primary" />
+              New Order
+            </button>
+          )}
+          {onGoToOverview && (
+            <button
+              type="button"
+              onClick={onGoToOverview}
+              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-border bg-card px-3.5 text-xs font-semibold text-foreground hover:bg-muted"
+            >
+              <LayoutGrid className="h-4 w-4" />
+              Go to Overview
+            </button>
+          )}
         </div>
       </div>
     </div>

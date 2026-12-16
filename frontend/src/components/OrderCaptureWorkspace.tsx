@@ -18,10 +18,9 @@ import {
   UserPlus,
   X,
 } from "lucide-react";
-import {
-  PrintSlipModal,
-  type PrintSlipData,
-} from "@/components/PrintSlipModal";
+import { ConfirmDialog } from "@/components/ConfirmDialog";
+import type { PrintSlipData } from "@/components/PrintSlipModal";
+import { SkuPicker } from "@/components/SkuPicker";
 import { api } from "@/lib/api";
 import { compressImageToBase64 } from "@/lib/image";
 import type {
@@ -41,12 +40,15 @@ interface EditableRow {
   unit: string;
   unit_price: number;
   confidence: ConfidenceLevel;
+  matchSource?: "memory" | "inventory" | "unmatched";
   was_corrected: boolean;
 }
 
 interface OrderCaptureWorkspaceProps {
-  onConfirmed: (msg: string) => void;
+  onConfirmed: (msg: string, slip?: PrintSlipData) => void;
   onToast: (msg: string) => void;
+  initialOrder?: Order | null;
+  onClearInitialOrder?: () => void;
 }
 
 const SAMPLE_ORDERS = [
@@ -63,6 +65,8 @@ const SAMPLE_ORDERS = [
 export function OrderCaptureWorkspace({
   onConfirmed,
   onToast,
+  initialOrder,
+  onClearInitialOrder,
 }: OrderCaptureWorkspaceProps) {
   const [rawText, setRawText] = useState("");
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
@@ -93,11 +97,42 @@ export function OrderCaptureWorkspace({
   const [upiId, setUpiId] = useState("vyapaarai.store@okaxis");
   const [editingUpi, setEditingUpi] = useState(false);
   const [cashReceived, setCashReceived] = useState("");
-  const [paidNow, setPaidNow] = useState("0");
   const [udhaarLeft, setUdhaarLeft] = useState("");
 
-  const [activeSlip, setActiveSlip] = useState<PrintSlipData | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [confirmStartOver, setConfirmStartOver] = useState(false);
+  const [newSkuModalRowIdx, setNewSkuModalRowIdx] = useState<number | null>(
+    null
+  );
+  const [newSkuForm, setNewSkuForm] = useState({
+    canonical_name: "",
+    sku: "",
+    unit: "pcs",
+    unit_price: "",
+    stock_qty: "20",
+  });
+
+  useEffect(() => {
+    if (!initialOrder) return;
+    setExtractedOrder(initialOrder);
+    setExtractedText(initialOrder.raw_input_ref || "");
+    setCustomerId(initialOrder.customer_id);
+    setPaymentMode(initialOrder.payment_mode || "cash");
+    setRows(
+      initialOrder.items.map((it) => ({
+        raw_text: it.raw_text,
+        inventory_item_id: it.inventory_item_id,
+        matched_name: it.matched_name,
+        quantity: it.quantity,
+        unit: it.unit,
+        unit_price: it.unit_price,
+        confidence: it.confidence,
+        matchSource: it.inventory_item_id ? "inventory" : "unmatched",
+        was_corrected: it.was_corrected,
+      }))
+    );
+    setStep("review");
+  }, [initialOrder]);
 
   useEffect(() => {
     Promise.all([api.listInventory(), api.listAliases(), api.listCustomers()])
@@ -191,6 +226,7 @@ export function OrderCaptureWorkspace({
           unit: string;
           unitPrice: number;
           confidence: ConfidenceLevel;
+          matchSource?: "memory" | "inventory" | "unmatched";
         }) => ({
           raw_text: it.rawText,
           inventory_item_id: it.matchedSkuId ?? null,
@@ -199,6 +235,8 @@ export function OrderCaptureWorkspace({
           unit: it.unit || "pcs",
           unit_price: it.unitPrice || 0,
           confidence: it.confidence || "medium",
+          matchSource:
+            it.matchSource || (it.matchedSkuId ? "inventory" : "unmatched"),
           was_corrected: false,
         })
       );
@@ -372,7 +410,7 @@ export function OrderCaptureWorkspace({
   }
 
   async function handleConfirm() {
-    if (!extractedOrder) return;
+    if (submitting || !extractedOrder) return;
     if (rows.length === 0) {
       onToast("Add at least one item before confirming.");
       return;
@@ -419,6 +457,30 @@ export function OrderCaptureWorkspace({
         if (!(err instanceof TypeError)) {
           throw err;
         }
+        api.saveOfflineOrder({
+          ...extractedOrder,
+          customer_id: customerId,
+          customer_name: selectedCustomer?.name || "Walk-in Customer",
+          status: "confirmed",
+          payment_mode: paymentMode,
+          total_amount: grandTotal,
+          items: rows.map((r, idx) => ({
+            id: idx + 1,
+            order_id: extractedOrder.id,
+            raw_text: r.raw_text,
+            inventory_item_id: r.inventory_item_id,
+            matched_name: r.matched_name || r.raw_text,
+            quantity: Number(r.quantity) || 1,
+            unit: r.unit || "pcs",
+            unit_price: Number(r.unit_price) || 0,
+            line_total:
+              Math.round(
+                (Number(r.quantity) || 1) * (Number(r.unit_price) || 0) * 100
+              ) / 100,
+            confidence: r.confidence,
+            was_corrected: r.was_corrected,
+          })),
+        });
         if (paymentMode === "udhaar" && customerId && addedToUdhaar > 0) {
           try {
             const raw = window.localStorage.getItem("vyapaar_customers");
@@ -500,13 +562,14 @@ export function OrderCaptureWorkspace({
           ? `Order ${confirmedOrderNumber} confirmed · Delivery OTP: ${deliveryOtp}`
           : `Order ${confirmedOrderNumber} confirmed.`;
 
-      setActiveSlip(buildSlipData(confirmedOrderNumber, deliveryOtp));
+      const slipData = buildSlipData(confirmedOrderNumber, deliveryOtp);
       setStep("idle");
       setExtractedOrder(null);
       setRawText("");
       handleFileChange(null);
       setRows([]);
-      onConfirmed(learnedMsg);
+      onClearInitialOrder?.();
+      onConfirmed(learnedMsg, slipData);
     } catch (err) {
       onToast(err instanceof Error ? err.message : "Failed to confirm order.");
     } finally {
@@ -528,8 +591,8 @@ export function OrderCaptureWorkspace({
           </div>
           <button
             type="button"
-            onClick={() => setStep("idle")}
-            className="h-10 rounded-xl border border-border bg-card px-4 text-sm font-medium text-foreground transition-colors hover:bg-muted"
+            onClick={() => setConfirmStartOver(true)}
+            className="min-h-[44px] rounded-xl border border-border bg-card px-4 text-sm font-medium text-foreground transition-colors hover:bg-muted"
           >
             Start Over
           </button>
@@ -578,7 +641,146 @@ export function OrderCaptureWorkspace({
               </button>
             </div>
 
-            <div className="mt-4 overflow-x-auto">
+            {/* Mobile Stacked Cards */}
+            <div className="mt-4 space-y-3 md:hidden">
+              {rows.map((row, idx) => {
+                const needsAttention =
+                  row.confidence === "medium" ||
+                  row.confidence === "low" ||
+                  row.inventory_item_id === null;
+                const lineTotal =
+                  Number(row.quantity || 0) * Number(row.unit_price || 0);
+                return (
+                  <div
+                    key={idx}
+                    className={`rounded-xl border p-3.5 ${
+                      needsAttention
+                        ? "border-amber-300 bg-warning-bg/40"
+                        : "border-border bg-background"
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {row.matchSource === "memory" ? (
+                          <span className="rounded-full bg-success-bg px-2 py-0.5 text-[11px] font-semibold text-success">
+                            Memory Match
+                          </span>
+                        ) : row.inventory_item_id !== null ? (
+                          <span className="rounded-full bg-muted px-2 py-0.5 text-[11px] font-semibold text-foreground">
+                            Catalog Match
+                          </span>
+                        ) : (
+                          <span className="rounded-full bg-warning-bg px-2 py-0.5 text-[11px] font-semibold text-warning">
+                            Needs Check
+                          </span>
+                        )}
+                        <span className="text-xs text-muted-foreground">
+                          Raw: &ldquo;{row.raw_text}&rdquo;
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => removeRow(idx)}
+                        className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg text-muted-foreground hover:bg-muted hover:text-destructive"
+                        aria-label="Remove item"
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </button>
+                    </div>
+
+                    <div className="mt-2">
+                      <SkuPicker
+                        inventory={inventory}
+                        selectedId={row.inventory_item_id}
+                        rawText={row.raw_text}
+                        onSelect={(id) =>
+                          handleRemapItem(idx, id ? String(id) : "")
+                        }
+                        onAddNewSku={(suggested) => {
+                          setNewSkuModalRowIdx(idx);
+                          setNewSkuForm({
+                            canonical_name: suggested,
+                            sku: `SKU-${Date.now().toString().slice(-5)}`,
+                            unit: row.unit || "pcs",
+                            unit_price: row.unit_price ? String(row.unit_price) : "",
+                            stock_qty: "20",
+                          });
+                        }}
+                      />
+                      {row.was_corrected && row.inventory_item_id && (
+                        <div className="mt-1 text-[11px] font-medium text-primary">
+                          Will remember: &ldquo;{row.raw_text}&rdquo; →{" "}
+                          {row.matched_name}
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="mt-3 grid grid-cols-3 gap-2">
+                      <div>
+                        <label className="block text-[11px] font-medium text-muted-foreground">
+                          Qty
+                        </label>
+                        <input
+                          type="number"
+                          inputMode="decimal"
+                          min="0.1"
+                          step="0.1"
+                          value={row.quantity === 0 ? "" : row.quantity}
+                          onChange={(e) =>
+                            updateRow(idx, {
+                              quantity:
+                                e.target.value === ""
+                                  ? 0
+                                  : parseFloat(e.target.value),
+                            })
+                          }
+                          className="mt-1 h-11 w-full rounded-lg border border-border bg-card px-2.5 text-base tabular-nums focus:border-primary focus:outline-none"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[11px] font-medium text-muted-foreground">
+                          Unit
+                        </label>
+                        <input
+                          type="text"
+                          value={row.unit}
+                          onChange={(e) =>
+                            updateRow(idx, { unit: e.target.value })
+                          }
+                          className="mt-1 h-11 w-full rounded-lg border border-border bg-card px-2.5 text-base focus:border-primary focus:outline-none"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[11px] font-medium text-muted-foreground">
+                          Rate (₹)
+                        </label>
+                        <input
+                          type="number"
+                          inputMode="decimal"
+                          min="0"
+                          step="0.5"
+                          value={row.unit_price === 0 ? "" : row.unit_price}
+                          onChange={(e) =>
+                            updateRow(idx, {
+                              unit_price:
+                                e.target.value === ""
+                                  ? 0
+                                  : parseFloat(e.target.value),
+                            })
+                          }
+                          className="mt-1 h-11 w-full rounded-lg border border-border bg-card px-2.5 text-base tabular-nums focus:border-primary focus:outline-none"
+                        />
+                      </div>
+                    </div>
+                    <div className="mt-2 text-right text-sm font-bold tabular-nums text-foreground">
+                      Line Total: ₹{lineTotal.toFixed(2)}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+
+            <div className="mt-4 hidden overflow-x-auto md:block">
               <table className="w-full min-w-[600px] text-left text-sm">
                 <thead>
                   <tr className="border-b border-border text-xs font-medium uppercase tracking-wider text-muted-foreground">
@@ -610,39 +812,57 @@ export function OrderCaptureWorkspace({
                             ) : (
                               <CheckCircle2 className="h-4 w-4 shrink-0 text-primary" />
                             )}
-                            <select
-                              value={row.inventory_item_id ?? ""}
-                              onChange={(e) =>
-                                handleRemapItem(idx, e.target.value)
+                            <SkuPicker
+                              inventory={inventory}
+                              selectedId={row.inventory_item_id}
+                              rawText={row.raw_text}
+                              onSelect={(id) =>
+                                handleRemapItem(idx, id ? String(id) : "")
                               }
-                              className="h-9 w-full rounded-lg border border-border bg-card px-2.5 text-sm text-foreground focus:border-primary focus:outline-none"
-                            >
-                              <option value="">
-                                -- Unmapped ({row.raw_text}) --
-                              </option>
-                              {inventory.map((inv) => (
-                                <option key={inv.id} value={inv.id}>
-                                  {inv.canonical_name} (₹{inv.unit_price}/{inv.unit})
-                                </option>
-                              ))}
-                            </select>
+                              onAddNewSku={(suggested) => {
+                                setNewSkuModalRowIdx(idx);
+                                setNewSkuForm({
+                                  canonical_name: suggested,
+                                  sku: `SKU-${Date.now().toString().slice(-5)}`,
+                                  unit: row.unit || "pcs",
+                                  unit_price: row.unit_price
+                                    ? String(row.unit_price)
+                                    : "",
+                                  stock_qty: "20",
+                                });
+                              }}
+                            />
                           </div>
-                          <div className="mt-1 pl-6 text-xs text-muted-foreground">
-                            Raw: &ldquo;{row.raw_text}&rdquo;
+                          <div className="mt-1 flex flex-wrap items-center gap-2 pl-6 text-xs text-muted-foreground">
+                            <span>Raw: &ldquo;{row.raw_text}&rdquo;</span>
+                            {row.matchSource === "memory" ? (
+                              <span className="rounded-full bg-success-bg px-2 py-0.5 text-[10px] font-semibold text-success">
+                                Memory Match
+                              </span>
+                            ) : row.inventory_item_id !== null ? (
+                              <span className="rounded-full bg-muted px-2 py-0.5 text-[10px] font-semibold text-foreground">
+                                Catalog Match
+                              </span>
+                            ) : (
+                              <span className="rounded-full bg-warning-bg px-2 py-0.5 text-[10px] font-semibold text-warning">
+                                Needs Check
+                              </span>
+                            )}
+                            {row.was_corrected && row.inventory_item_id && (
+                              <span className="font-medium text-primary">
+                                Will remember: &ldquo;{row.raw_text}&rdquo; →{" "}
+                                {row.matched_name}
+                              </span>
+                            )}
                           </div>
                         </td>
                         <td className="px-2 py-2.5">
                           <input
                             type="number"
+                            inputMode="decimal"
                             min="0.1"
                             step="0.1"
                             value={row.quantity === 0 ? "" : row.quantity}
-                            onKeyDown={(e) => {
-                              if (e.key === "Enter") {
-                                e.preventDefault();
-                                if (!submitting) handleConfirm();
-                              }
-                            }}
                             onChange={(e) =>
                               updateRow(idx, {
                                 quantity:
@@ -1003,8 +1223,8 @@ export function OrderCaptureWorkspace({
                 <div className="flex flex-wrap items-center gap-2.5">
                   <button
                     type="button"
-                    onClick={() => setActiveSlip(buildSlipData())}
-                    className="inline-flex h-11 items-center gap-2 whitespace-nowrap rounded-xl border border-border bg-card px-4 text-sm font-medium text-foreground hover:bg-muted"
+                    onClick={() => onConfirmed("Slip preview", buildSlipData())}
+                    className="inline-flex min-h-[44px] items-center gap-2 whitespace-nowrap rounded-xl border border-border bg-card px-4 text-sm font-medium text-foreground hover:bg-muted"
                   >
                     <Printer className="h-4 w-4" />
                     Preview / Print Slip
@@ -1027,11 +1247,126 @@ export function OrderCaptureWorkspace({
             </div>
           </div>
         </div>
-        {activeSlip && (
-          <PrintSlipModal
-            slip={activeSlip}
-            onClose={() => setActiveSlip(null)}
-          />
+        <ConfirmDialog
+          open={confirmStartOver}
+          title="Discard current draft?"
+          description="You have an active order draft in review. Starting over will clear these unsaved edits."
+          confirmLabel="Discard Draft"
+          onConfirm={() => {
+            setConfirmStartOver(false);
+            setStep("idle");
+            setExtractedOrder(null);
+            setRows([]);
+            onClearInitialOrder?.();
+          }}
+          onCancel={() => setConfirmStartOver(false)}
+        />
+
+        {newSkuModalRowIdx !== null && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 backdrop-blur-sm">
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                try {
+                  const created = await api.createInventoryItem({
+                    sku: newSkuForm.sku.trim(),
+                    canonical_name: newSkuForm.canonical_name.trim(),
+                    unit: newSkuForm.unit || "pcs",
+                    unit_price: parseFloat(newSkuForm.unit_price) || 0,
+                    stock_qty: parseFloat(newSkuForm.stock_qty) || 0,
+                  });
+                  setInventory((prev) => [created, ...prev]);
+                  handleRemapItem(newSkuModalRowIdx, String(created.id));
+                  setNewSkuModalRowIdx(null);
+                  onToast(`Added ${created.canonical_name} to catalog.`);
+                } catch (err) {
+                  onToast(
+                    err instanceof Error ? err.message : "Failed to add SKU."
+                  );
+                }
+              }}
+              className="w-full max-w-md rounded-2xl border border-border bg-card p-6 shadow-xl"
+            >
+              <div className="flex items-center justify-between">
+                <h3 className="text-base font-bold text-foreground">
+                  Add New Catalog SKU
+                </h3>
+                <button
+                  type="button"
+                  onClick={() => setNewSkuModalRowIdx(null)}
+                  className="rounded-lg p-1 text-muted-foreground hover:bg-muted"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+              <div className="mt-4 grid grid-cols-2 gap-3">
+                <div className="col-span-2">
+                  <label className="block text-xs font-medium text-muted-foreground">
+                    Product Name
+                  </label>
+                  <input
+                    required
+                    value={newSkuForm.canonical_name}
+                    onChange={(e) =>
+                      setNewSkuForm({
+                        ...newSkuForm,
+                        canonical_name: e.target.value,
+                      })
+                    }
+                    className="mt-1 h-11 w-full rounded-lg border border-border bg-background px-3 text-base focus:border-primary focus:outline-none sm:text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-muted-foreground">
+                    Price (₹)
+                  </label>
+                  <input
+                    type="number"
+                    inputMode="decimal"
+                    step="0.5"
+                    min="0"
+                    required
+                    value={newSkuForm.unit_price}
+                    onChange={(e) =>
+                      setNewSkuForm({
+                        ...newSkuForm,
+                        unit_price: e.target.value,
+                      })
+                    }
+                    className="mt-1 h-11 w-full rounded-lg border border-border bg-background px-3 text-base tabular-nums focus:border-primary focus:outline-none sm:text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-muted-foreground">
+                    Unit
+                  </label>
+                  <input
+                    required
+                    value={newSkuForm.unit}
+                    onChange={(e) =>
+                      setNewSkuForm({ ...newSkuForm, unit: e.target.value })
+                    }
+                    className="mt-1 h-11 w-full rounded-lg border border-border bg-background px-3 text-base focus:border-primary focus:outline-none sm:text-sm"
+                  />
+                </div>
+              </div>
+              <div className="mt-5 flex justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setNewSkuModalRowIdx(null)}
+                  className="min-h-[44px] rounded-xl border border-border px-4 text-sm font-medium text-foreground hover:bg-muted"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="min-h-[44px] rounded-xl bg-primary px-4 text-sm font-semibold text-white hover:bg-primary-hover"
+                >
+                  Save &amp; Map
+                </button>
+              </div>
+            </form>
+          </div>
         )}
       </div>
     );
@@ -1092,19 +1427,35 @@ export function OrderCaptureWorkspace({
               )}
             </div>
 
+            <div className="mt-3 flex flex-wrap items-center gap-2">
+              <span className="text-[11px] font-medium text-muted-foreground">
+                Samples:
+              </span>
+              {SAMPLE_ORDERS.map((sample) => (
+                <button
+                  key={sample.label}
+                  type="button"
+                  onClick={() => setRawText(sample.text)}
+                  className="rounded-full border border-border bg-background px-3 py-1 text-xs font-medium text-foreground transition-colors hover:border-primary/50 hover:bg-muted"
+                >
+                  {sample.label}
+                </button>
+              ))}
+            </div>
+
             <textarea
               id="order-text"
               rows={6}
               value={rawText}
               onKeyDown={(e) => {
-                if (e.key === "Enter" && !e.shiftKey) {
+                if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
                   e.preventDefault();
                   if (hasValidInput && !isProcessing) handleExtract();
                 }
               }}
               onChange={(e) => setRawText(e.target.value)}
-              placeholder="e.g., 2kg chini, 1 amul butter 100g, 5 maggi, 2 choti gold"
-              className="mt-4 w-full rounded-xl border border-border bg-background p-3.5 text-sm leading-relaxed text-foreground placeholder:text-muted-foreground transition-colors focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/15"
+              placeholder="e.g., 2kg chini, 1 amul butter 100g, 5 maggi, 2 choti gold (Ctrl+Enter to parse)"
+              className="mt-2.5 w-full rounded-xl border border-border bg-background p-3.5 text-base leading-relaxed text-foreground placeholder:text-muted-foreground transition-colors focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/15 sm:text-sm"
             />
           </div>
         </div>

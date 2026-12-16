@@ -21,6 +21,7 @@ def _to_inventory_read(item: InventoryItem) -> InventoryItemRead:
         unit_price=item.unit_price,
         stock_qty=item.stock_qty,
         low_stock_threshold=item.low_stock_threshold,
+        expiry_date=item.expiry_date,
         updated_at=item.updated_at,
         is_low_stock=item.stock_qty <= item.low_stock_threshold,
     )

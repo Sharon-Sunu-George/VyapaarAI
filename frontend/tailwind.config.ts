@@ -32,7 +32,7 @@ const config: Config = {
       fontFamily: {
         heading: ["var(--font-noto-sans)", "system-ui", "sans-serif"],
         sans: ["var(--font-noto-sans)", "system-ui", "sans-serif"],
-        mono: ["var(--font-noto-sans)", "system-ui", "sans-serif"],
+        mono: ["var(--font-mono-code)", "ui-monospace", "SFMono-Regular", "monospace"],
       },
       boxShadow: {
         panel: "0 1px 2px rgba(24, 39, 30, 0.04)",
