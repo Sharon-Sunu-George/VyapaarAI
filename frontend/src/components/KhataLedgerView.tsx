@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { QRCodeSVG } from "qrcode.react";
 import {
   Copy,
   IndianRupee,
@@ -28,6 +29,7 @@ export function KhataLedgerView({
   const [search, setSearch] = useState("");
   const [settleModal, setSettleModal] = useState<Customer | null>(null);
   const [settleAmount, setSettleAmount] = useState("");
+  const [settleMode, setSettleMode] = useState<"cash" | "upi">("cash");
   const [settleNote, setSettleNote] = useState("Cash payment received");
   const [expandedTxId, setExpandedTxId] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
@@ -71,9 +73,11 @@ export function KhataLedgerView({
       return;
     }
     try {
+      const modeTag = settleMode === "upi" ? "[UPI]" : "[Cash]";
+      const fullNote = `${modeTag} ${settleNote || "Payment recorded"}`;
       const updated = await api.settleCustomerPayment(settleModal.id, {
         amount: amt,
-        note: settleNote,
+        note: fullNote,
       });
       setCustomers((prev) =>
         prev.map((c) => (c.id === updated.id ? updated : c))
@@ -87,11 +91,24 @@ export function KhataLedgerView({
             order_id: null,
             type: "credit_payment",
             amount: amt,
-            note: settleNote || "Payment recorded",
+            note: fullNote,
             created_at: new Date().toISOString(),
           },
           ...prev,
         ]);
+      }
+      try {
+        const raw = window.localStorage.getItem("vyapaar_settlements");
+        const list = raw ? JSON.parse(raw) : [];
+        window.localStorage.setItem(
+          "vyapaar_settlements",
+          JSON.stringify([
+            ...list,
+            { amount: amt, mode: settleMode, created_at: new Date().toISOString() },
+          ])
+        );
+      } catch {
+        // ignore storage errors
       }
       setSettleModal(null);
       setSettleAmount("");
@@ -425,6 +442,51 @@ export function KhataLedgerView({
                   className="mt-1 h-10 w-full rounded-lg border border-border bg-background px-3 text-sm tabular-nums focus:border-primary focus:outline-none"
                 />
               </div>
+              <div>
+                <label className="block text-xs font-medium text-muted-foreground">
+                  Payment Mode
+                </label>
+                <div className="mt-1 flex rounded-lg border border-border bg-muted p-0.5">
+                  {(["cash", "upi"] as const).map((mode) => (
+                    <button
+                      key={mode}
+                      type="button"
+                      onClick={() => {
+                        setSettleMode(mode);
+                        setSettleNote(
+                          mode === "upi"
+                            ? "UPI payment received"
+                            : "Cash payment received"
+                        );
+                      }}
+                      className={`h-8 flex-1 rounded-md text-xs font-semibold uppercase tracking-wide transition-colors ${
+                        settleMode === mode
+                          ? "bg-primary text-white"
+                          : "text-muted-foreground hover:text-foreground"
+                      }`}
+                    >
+                      {mode}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              {settleMode === "upi" && (
+                <div className="flex flex-col items-center rounded-xl border border-emerald-200 bg-emerald-50/40 p-3">
+                  <div className="rounded-lg border border-border bg-white p-1.5">
+                    <QRCodeSVG
+                      value={`upi://pay?pa=vyapaarai@upi&pn=${encodeURIComponent(
+                        "VyapaarAI Kirana"
+                      )}&am=${(parseFloat(settleAmount) || 0).toFixed(
+                        2
+                      )}&cu=INR`}
+                      size={96}
+                    />
+                  </div>
+                  <span className="mt-2 text-xs font-semibold tabular-nums text-foreground">
+                    Scan to pay ₹{(parseFloat(settleAmount) || 0).toFixed(2)}
+                  </span>
+                </div>
+              )}
               <div>
                 <label className="block text-xs font-medium text-muted-foreground">
                   Note

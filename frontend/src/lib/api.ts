@@ -173,16 +173,27 @@ export async function getDashboardInsights(): Promise<DashboardInsights> {
     const online = readLocalJson<{ total_amount: number; payment_mode: string }>(
       "vyapaar_online_orders",
     );
+    const settlements = readLocalJson<{ amount: number; mode: "cash" | "upi" }>(
+      "vyapaar_settlements",
+    );
     const lowStock = inv.filter(
       (i) => i.stock_qty <= i.low_stock_threshold,
     );
     const totalUdhaar = cust.reduce((s, c) => s + c.current_balance, 0);
-    const cash = online
-      .filter((o) => o.payment_mode === "cash")
-      .reduce((s, o) => s + o.total_amount, 0);
-    const upi = online
-      .filter((o) => o.payment_mode === "upi")
-      .reduce((s, o) => s + o.total_amount, 0);
+    const cash =
+      online
+        .filter((o) => o.payment_mode === "cash")
+        .reduce((s, o) => s + o.total_amount, 0) +
+      settlements
+        .filter((s) => s.mode === "cash")
+        .reduce((sum, s) => sum + s.amount, 0);
+    const upi =
+      online
+        .filter((o) => o.payment_mode === "upi")
+        .reduce((s, o) => s + o.total_amount, 0) +
+      settlements
+        .filter((s) => s.mode === "upi")
+        .reduce((sum, s) => sum + s.amount, 0);
     const udhaar = online
       .filter((o) => o.payment_mode === "udhaar")
       .reduce((s, o) => s + o.total_amount, 0);
