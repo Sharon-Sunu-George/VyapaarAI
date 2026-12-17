@@ -201,6 +201,22 @@ directory READMEs.
 
 ---
 
+## Recent Updates & Improvements
+
+- **AI Order Extraction & Multimodal OCR Fallback:**
+  - Configured `gemini-3.8-flash` as the primary multimodal model with automatic fallback (`gemini-3.5-flash-lite` → `gemini-3-flash-preview` → `gemini-2.5-flash`) on `404`/`503`/`429` or `15s` timeouts, plus local `backend/.env` fallback for `GEMINI_API_KEY`.
+  - Added Indian *kirana* unit normalization (`bori`, `peti`, `tin`, `bottle`, `dabba`, etc.) and prefix/pack-size stripping (`"2kg chini"` → `"chini"`) for accurate catalog and Merchant Memory matching.
+- **Full 5-Module Kirana Workflow & State Safety:**
+  - **Post-Confirmation Receipt Flow:** Lifted receipt modal state so shopkeepers can print 80mm slips, share on WhatsApp, start a new order, or return to Overview without duplicate submissions.
+  - **Tab State & Draft Persistence:** Preserved in-progress order drafts, uploaded *parchi* images, and form inputs across all 5 tabs (`Overview`, `New Order`, `Orders`, `Inventory & Memory`, `Khata`).
+  - **Merchant Memory & Inventory Management:** Added **Stock Catalog** and **Merchant Memory** sub-tabs (view/add/delete learned aliases), `+5` quick restock, full SKU editing, `expiry_date` persistence in SQLite, and `ConfirmDialog` safety on destructive actions.
+  - **Khata / Udhaar Ledger:** Added **Add Customer**, **Edit Customer** (phone & credit limit), manual **Add Udhaar** entries, quick-settlement chips (`Full`, `50%`, `₹500`, `₹1,000`), and `Cash`/`UPI` payment modes.
+  - **Order Review & Dashboard:** Added a searchable SKU picker with inline `+ Add New SKU`, `Memory Match` / `Catalog Match` / `Needs Check` badges, `pending_reviews_count` alerts with **Resume Review & Confirm**, and a live `Synced` / `Offline` backend indicator.
+- **Warm Kirana Studio UI & Mobile Ergonomics:**
+  - Applied warm retail color tokens (`#F8F7F3` background, `#347A55` primary, `#E8E6DF` borders), `JetBrains Mono` for order IDs/OTPs/receipts, stacked mobile cards, `44px` touch targets, and `16px` mobile inputs.
+
+---
+
 ## License
 
 This project is licensed under the MIT License. See [`LICENSE`](LICENSE) for details.
