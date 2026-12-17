@@ -1,4 +1,27 @@
+import fs from "node:fs";
+import path from "node:path";
 import { NextRequest, NextResponse } from "next/server";
+
+function readBackendEnvKey(keyName: string): string {
+  try {
+    const envPath = path.resolve(process.cwd(), "..", "backend", ".env");
+    if (!fs.existsSync(envPath)) return "";
+    const content = fs.readFileSync(envPath, "utf8");
+    for (const line of content.split(/\r?\n/)) {
+      const trimmed = line.trim();
+      if (!trimmed || trimmed.startsWith("#")) continue;
+      const eqIdx = trimmed.indexOf("=");
+      if (eqIdx === -1) continue;
+      const k = trimmed.slice(0, eqIdx).trim();
+      if (k.toLowerCase() === keyName.toLowerCase()) {
+        return trimmed.slice(eqIdx + 1).trim().replace(/^["']|["']$/g, "");
+      }
+    }
+  } catch {
+    // ignore fs errors
+  }
+  return "";
+}
 
 export const maxDuration = 60;
 
@@ -54,6 +77,18 @@ const UNIT_ALIASES: Record<string, string> = {
   box: "box",
   dozen: "dozen",
   dz: "dozen",
+  bori: "bori",
+  peti: "peti",
+  tin: "tin",
+  bottle: "bottle",
+  btl: "bottle",
+  jar: "jar",
+  can: "can",
+  bag: "bag",
+  pouch: "pouch",
+  pouches: "pouch",
+  bundle: "bundle",
+  dabba: "dabba",
 };
 
 function defensiveJsonParse(raw: string): unknown {
@@ -86,7 +121,7 @@ function deterministicFallbackParse(
     let rawName = seg;
 
     const leadMatch = seg.match(
-      /^\s*(\d+(?:\.\d+)?)\s*(kg|kilo|kgs|g|gm|gms|gram|grams|l|ltr|litre|liter|ml|pcs|pc|piece|pieces|pkt|pkts|packet|packets|pack|box|dozen|dz)?\b\s*(?:of\s+)?(.+)$/i
+      /^\s*(\d+(?:\.\d+)?)\s*(kg|kilo|kgs|g|gm|gms|gram|grams|l|ltr|litre|liter|ml|pcs|pc|piece|pieces|pkt|pkts|packet|packets|pack|box|dozen|dz|bori|peti|tin|bottle|btl|jar|can|bag|pouches|pouch|bundle|dabba)?\b\s*(?:of\s+)?(.+)$/i
     );
     if (leadMatch) {
       qty = parseFloat(leadMatch[1]) || 1;
@@ -94,7 +129,7 @@ function deterministicFallbackParse(
       rawName = leadMatch[3].trim();
     } else {
       const trailMatch = seg.match(
-        /^(.+?)\s*(?:x|\*)?\s*(\d+(?:\.\d+)?)\s*(kg|kilo|kgs|g|gm|gms|gram|grams|l|ltr|litre|liter|ml|pcs|pc|piece|pieces|pkt|pkts|packet|packets|pack|box|dozen|dz)?\s*$/i
+        /^(.+?)\s*(?:x|\*)?\s*(\d+(?:\.\d+)?)\s*(kg|kilo|kgs|g|gm|gms|gram|grams|l|ltr|litre|liter|ml|pcs|pc|piece|pieces|pkt|pkts|packet|packets|pack|box|dozen|dz|bori|peti|tin|bottle|btl|jar|can|bag|pouches|pouch|bundle|dabba)?\s*$/i
       );
       if (trailMatch) {
         rawName = trailMatch[1].trim();
@@ -103,7 +138,11 @@ function deterministicFallbackParse(
       }
     }
 
-    const qLower = rawName.toLowerCase();
+    // Strip trailing pack-size tokens (e.g. "aashirvaad aata 10kg" -> "aashirvaad aata") for fuzzy lookup
+    const cleanName = rawName
+      .replace(/\s+\d+(?:\.\d+)?\s*(kg|kilo|kgs|g|gm|gms|gram|grams|l|ltr|litre|liter|ml|pcs|pc|pkt|pkts|pack)\b/gi, "")
+      .trim();
+    const qLower = (cleanName || rawName).toLowerCase();
     const aliasMatch = aliases.find(
       (a) =>
         a.raw_alias.toLowerCase() === qLower ||
@@ -204,6 +243,7 @@ export async function POST(req: NextRequest) {
     const apiKey = (
       process.env.GEMINI_API_KEY ||
       process.env.gemini_api_key ||
+      readBackendEnvKey("GEMINI_API_KEY") ||
       ""
     ).trim();
     if (!apiKey) {
@@ -254,74 +294,122 @@ Rules:
       });
     }
 
-    const geminiRes = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent?key=${apiKey}`,
-      {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          contents: [{ role: "user", parts }],
-          generationConfig: {
-            temperature: 0.1,
-            responseMimeType: "application/json",
-            responseSchema: {
-              type: "OBJECT",
-              properties: {
-                extractedText: { type: "STRING" },
-                items: {
-                  type: "ARRAY",
-                  items: {
-                    type: "OBJECT",
-                    properties: {
-                      rawText: { type: "STRING" },
-                      matchedSkuId: { type: "INTEGER", nullable: true },
-                      itemName: { type: "STRING" },
-                      quantity: { type: "NUMBER" },
-                      unit: { type: "STRING" },
-                      unitPrice: { type: "NUMBER" },
-                      lineTotal: { type: "NUMBER" },
-                      confidence: {
-                        type: "STRING",
-                        enum: ["high", "medium", "low"],
-                      },
-                      matchSource: {
-                        type: "STRING",
-                        enum: ["memory", "inventory", "unmatched"],
-                      },
-                    },
-                    required: [
-                      "rawText",
-                      "itemName",
-                      "quantity",
-                      "unit",
-                      "unitPrice",
-                      "lineTotal",
-                      "confidence",
-                      "matchSource",
-                    ],
+    const GEMINI_MODELS = [
+      process.env.GEMINI_MODEL,
+      "gemini-3.8-flash",
+      "gemini-3.5-flash-lite",
+      "gemini-3-flash-preview",
+      "gemini-2.5-flash",
+    ].filter((m): m is string => Boolean(m && m.trim()));
+
+    const requestBody = JSON.stringify({
+      contents: [{ role: "user", parts }],
+      generationConfig: {
+        temperature: 0.1,
+        responseMimeType: "application/json",
+        responseSchema: {
+          type: "OBJECT",
+          properties: {
+            extractedText: { type: "STRING" },
+            items: {
+              type: "ARRAY",
+              items: {
+                type: "OBJECT",
+                properties: {
+                  rawText: { type: "STRING" },
+                  matchedSkuId: { type: "INTEGER", nullable: true },
+                  itemName: { type: "STRING" },
+                  quantity: { type: "NUMBER" },
+                  unit: { type: "STRING" },
+                  unitPrice: { type: "NUMBER" },
+                  lineTotal: { type: "NUMBER" },
+                  confidence: {
+                    type: "STRING",
+                    enum: ["high", "medium", "low"],
+                  },
+                  matchSource: {
+                    type: "STRING",
+                    enum: ["memory", "inventory", "unmatched"],
                   },
                 },
+                required: [
+                  "rawText",
+                  "itemName",
+                  "quantity",
+                  "unit",
+                  "unitPrice",
+                  "lineTotal",
+                  "confidence",
+                  "matchSource",
+                ],
               },
-              required: ["extractedText", "items"],
             },
           },
-        }),
-      }
-    );
+          required: ["extractedText", "items"],
+        },
+      },
+    });
 
-    if (!geminiRes.ok) {
-      const errText = await geminiRes.text();
-      console.error("Gemini API error:", geminiRes.status, errText);
+    let geminiRes: Response | null = null;
+    let lastFetchErr: unknown = null;
+    for (const model of GEMINI_MODELS) {
+      try {
+        const res = await fetch(
+          `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`,
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: requestBody,
+            signal: AbortSignal.timeout(15000),
+          }
+        );
+        geminiRes = res;
+        if (
+          res.ok ||
+          (res.status !== 404 && res.status !== 503 && res.status !== 429)
+        ) {
+          break;
+        }
+      } catch (fetchErr) {
+        lastFetchErr = fetchErr;
+      }
+    }
+
+    if (!geminiRes && lastFetchErr) {
+      const msg =
+        lastFetchErr instanceof Error
+          ? lastFetchErr.message
+          : "Network fetch failed";
       if (rawText) {
         const fallback = deterministicFallbackParse(rawText, inventory, aliases);
         return NextResponse.json({
           ...fallback,
           fallbackUsed: true,
-          fallbackReason: `Gemini API returned ${geminiRes.status}; used fallback parser.`,
+          fallbackReason: `Could not reach Gemini API (${msg}); used offline Hinglish parser.`,
         });
       }
       return NextResponse.json(
-        { error: `AI provider error (${geminiRes.status}). Please try again.` },
+        {
+          error: `Could not reach Gemini API from this machine (${msg}). Check your internet/VPN/proxy, or run the local FastAPI backend for offline OCR.`,
+        },
+        { status: 503 }
+      );
+    }
+
+    if (!geminiRes || !geminiRes.ok) {
+      const status = geminiRes ? geminiRes.status : 500;
+      const errText = geminiRes ? await geminiRes.text() : "No response";
+      console.error("Gemini API error:", status, errText);
+      if (rawText) {
+        const fallback = deterministicFallbackParse(rawText, inventory, aliases);
+        return NextResponse.json({
+          ...fallback,
+          fallbackUsed: true,
+          fallbackReason: `Gemini API returned ${status}; used fallback parser.`,
+        });
+      }
+      return NextResponse.json(
+        { error: `AI provider error (${status}). Please try again.` },
         { status: 502 }
       );
     }

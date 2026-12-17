@@ -115,7 +115,7 @@ export function BentoDashboard({
 
   const maxSkuRev =
     insights?.top_moving_skus.reduce((m, s) => Math.max(m, s.revenue), 0) || 1;
-  const isReturningUser = totalRev > 0 || aliasesCount > 0;
+  const isReturningUser = false;
   const pendingReviews = insights?.pending_reviews_count ?? 0;
 
   return (

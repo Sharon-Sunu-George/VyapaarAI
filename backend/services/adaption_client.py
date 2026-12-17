@@ -284,7 +284,7 @@ def extract_order_with_adaption(raw_text: str) -> tuple[list[dict], str]:
                 custom_url,
                 json={"raw_text": raw_text},
                 headers={"ngrok-skip-browser-warning": "true"},
-                timeout=60.0,
+                timeout=12.0,
             )
             resp.raise_for_status()
             output_text = resp.json()["output_text"]
@@ -298,23 +298,61 @@ def extract_order_with_adaption(raw_text: str) -> tuple[list[dict], str]:
     client = get_adaption_client()
     model = os.getenv("ADAPTION_MODEL", "").strip()
 
-    if client is None or not model or model == "stack:your-stack-slug":
-        logger.warning(
-            "ADAPTION_API_KEY or ADAPTION_MODEL not configured; using regex fallback."
-        )
-        return _regex_fallback_parse(raw_text), "fallback"
+    if client is not None and model and model != "stack:your-stack-slug":
+        try:
+            response = client.responses.create(
+                model=model,
+                instructions=INSTRUCTIONS,
+                input=raw_text,
+            )
+            output_text = getattr(response, "output_text", None) or str(response)
+            return _parse_model_output(output_text, raw_text), "adaption"
+        except (Exception, ValidationError) as exc:
+            logger.warning("Adaption API extraction failed (%s); falling back to Gemini.", exc)
+    else:
+        logger.warning("ADAPTION_API_KEY or ADAPTION_MODEL not configured; falling back to Gemini.")
 
-    try:
-        response = client.responses.create(
-            model=model,
-            instructions=INSTRUCTIONS,
-            input=raw_text,
+    gemini_items = extract_text_with_gemini(raw_text)
+    if gemini_items is not None:
+        return gemini_items, "gemini"
+
+    return _regex_fallback_parse(raw_text), "fallback"
+
+
+def extract_text_with_gemini(raw_text: str) -> Optional[list[dict]]:
+    """Uses Gemini 2.5 Flash to extract kirana order items when Adaption is unavailable."""
+    gemini_key = (os.getenv("GEMINI_API_KEY") or os.getenv("gemini_api_key") or "").strip()
+    if not gemini_key:
+        logger.warning("GEMINI_API_KEY not configured; using regex fallback.")
+        return None
+
+    prompt = f"{INSTRUCTIONS}\n\nCustomer order:\n{raw_text}"
+    models = [
+        m.strip()
+        for m in (
+            os.getenv("GEMINI_MODEL", ""),
+            "gemini-2.5-flash",
+            "gemini-2.0-flash",
         )
-        output_text = getattr(response, "output_text", None) or str(response)
-        return _parse_model_output(output_text, raw_text), "adaption"
-    except (Exception, ValidationError) as exc:
-        logger.warning("Adaption API extraction failed (%s); using regex fallback.", exc)
-        return _regex_fallback_parse(raw_text), "fallback"
+        if m and m.strip()
+    ]
+    for model_name in models:
+        try:
+            url = f"https://generativelanguage.googleapis.com/v1beta/models/{model_name}:generateContent?key={gemini_key}"
+            resp = httpx.post(
+                url,
+                json={
+                    "contents": [{"parts": [{"text": prompt}]}],
+                    "generationConfig": {"temperature": 0.1},
+                },
+                timeout=20.0,
+            )
+            resp.raise_for_status()
+            output_text = resp.json()["candidates"][0]["content"]["parts"][0]["text"]
+            return _parse_model_output(output_text, raw_text)
+        except (Exception, ValidationError) as exc:
+            logger.warning("Gemini (%s) text extraction failed (%s).", model_name, exc)
+    return None
 
 
 def extract_image_with_gemini(

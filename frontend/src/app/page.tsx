@@ -172,7 +172,7 @@ export default function HomePage() {
         id="main-content"
         className="mx-auto w-full max-w-6xl flex-1 px-4 pb-28 pt-6 sm:px-6 md:pb-12"
       >
-        {activeTab === "overview" && (
+        <div className={activeTab === "overview" ? "block" : "hidden"}>
           <BentoDashboard
             refreshKey={refreshKey}
             onNavigate={(tab) => {
@@ -185,16 +185,17 @@ export default function HomePage() {
             }}
             onToast={setToastMessage}
           />
-        )}
-        {activeTab === "new-order" && (
+        </div>
+        <div className={activeTab === "new-order" ? "block" : "hidden"}>
           <OrderCaptureWorkspace
+            isActive={activeTab === "new-order"}
             onConfirmed={handleConfirmed}
             onToast={setToastMessage}
             initialOrder={resumeOrder}
             onClearInitialOrder={() => setResumeOrder(null)}
           />
-        )}
-        {activeTab === "orders" && (
+        </div>
+        <div className={activeTab === "orders" ? "block" : "hidden"}>
           <OrdersHistoryView
             refreshKey={refreshKey}
             onToast={setToastMessage}
@@ -203,20 +204,20 @@ export default function HomePage() {
               navigate("new-order");
             }}
           />
-        )}
-        {activeTab === "inventory" && (
+        </div>
+        <div className={activeTab === "inventory" ? "block" : "hidden"}>
           <InventoryMemoryView
             refreshKey={refreshKey}
             onToast={setToastMessage}
             initialSubTab={inventorySubTab}
           />
-        )}
-        {activeTab === "khata" && (
+        </div>
+        <div className={activeTab === "khata" ? "block" : "hidden"}>
           <KhataLedgerView
             refreshKey={refreshKey}
             onToast={setToastMessage}
           />
-        )}
+        </div>
       </main>
 
       {/* Mobile Bottom Navigation */}

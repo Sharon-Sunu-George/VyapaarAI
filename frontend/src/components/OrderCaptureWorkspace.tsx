@@ -45,10 +45,22 @@ interface EditableRow {
 }
 
 interface OrderCaptureWorkspaceProps {
+  isActive?: boolean;
   onConfirmed: (msg: string, slip?: PrintSlipData) => void;
   onToast: (msg: string) => void;
   initialOrder?: Order | null;
   onClearInitialOrder?: () => void;
+}
+
+const DRAFT_STORAGE_KEY = "vyapaar_active_order_draft";
+
+function stripQtyUnitPrefix(raw: string): string {
+  return raw
+    .replace(
+      /^\s*\d+(?:\.\d+)?\s*(?:kg|kilo|kgs|g|gm|gms|gram|grams|l|ltr|litre|liter|ml|pcs|pc|piece|pieces|pkt|pkts|packet|packets|pack|box|dozen|dz|bori|peti|tin|bottle|btl|jar|can|bag|pouches|pouch|bundle|dabba)?\b\s*(?:of\s+)?/i,
+      ""
+    )
+    .trim();
 }
 
 const SAMPLE_ORDERS = [
@@ -63,6 +75,7 @@ const SAMPLE_ORDERS = [
 ];
 
 export function OrderCaptureWorkspace({
+  isActive = true,
   onConfirmed,
   onToast,
   initialOrder,
@@ -100,6 +113,8 @@ export function OrderCaptureWorkspace({
   const [udhaarLeft, setUdhaarLeft] = useState("");
 
   const [submitting, setSubmitting] = useState(false);
+  const [extractError, setExtractError] = useState<string | null>(null);
+  const [draftHydrated, setDraftHydrated] = useState(false);
   const [confirmStartOver, setConfirmStartOver] = useState(false);
   const [newSkuModalRowIdx, setNewSkuModalRowIdx] = useState<number | null>(
     null
@@ -113,28 +128,101 @@ export function OrderCaptureWorkspace({
   });
 
   useEffect(() => {
-    if (!initialOrder) return;
-    setExtractedOrder(initialOrder);
-    setExtractedText(initialOrder.raw_input_ref || "");
-    setCustomerId(initialOrder.customer_id);
-    setPaymentMode(initialOrder.payment_mode || "cash");
-    setRows(
-      initialOrder.items.map((it) => ({
-        raw_text: it.raw_text,
-        inventory_item_id: it.inventory_item_id,
-        matched_name: it.matched_name,
-        quantity: it.quantity,
-        unit: it.unit,
-        unit_price: it.unit_price,
-        confidence: it.confidence,
-        matchSource: it.inventory_item_id ? "inventory" : "unmatched",
-        was_corrected: it.was_corrected,
-      }))
-    );
-    setStep("review");
+    if (initialOrder) {
+      setExtractedOrder(initialOrder);
+      setExtractedText(initialOrder.raw_input_ref || "");
+      setCustomerId(initialOrder.customer_id);
+      setPaymentMode(initialOrder.payment_mode || "cash");
+      setRows(
+        initialOrder.items.map((it) => ({
+          raw_text: it.raw_text,
+          inventory_item_id: it.inventory_item_id,
+          matched_name: it.matched_name,
+          quantity: it.quantity,
+          unit: it.unit,
+          unit_price: it.unit_price,
+          confidence: it.confidence,
+          matchSource: it.inventory_item_id ? "inventory" : "unmatched",
+          was_corrected: it.was_corrected,
+        }))
+      );
+      setStep("review");
+      setDraftHydrated(true);
+      return;
+    }
+
+    try {
+      const saved = window.sessionStorage.getItem(DRAFT_STORAGE_KEY);
+      if (saved) {
+        const d = JSON.parse(saved);
+        if (typeof d.rawText === "string") setRawText(d.rawText);
+        if (d.step === "review" && d.extractedOrder) {
+          setExtractedOrder(d.extractedOrder);
+          setExtractedText(d.extractedText || "");
+          setRows(Array.isArray(d.rows) ? d.rows : []);
+          setCustomerId(d.customerId ?? null);
+          setCustomerType(d.customerType === "online" ? "online" : "offline");
+          setOnlinePhone(d.onlinePhone || "");
+          setDeliveryNote(d.deliveryNote || "");
+          setPaymentMode(d.paymentMode || "cash");
+          setCashReceived(d.cashReceived || "");
+          setUdhaarLeft(d.udhaarLeft || "");
+          setStep("review");
+        }
+      }
+    } catch {
+      // ignore storage errors
+    } finally {
+      setDraftHydrated(true);
+    }
   }, [initialOrder]);
 
   useEffect(() => {
+    if (!draftHydrated) return;
+    if (step === "extracting" || step === "matching") return;
+    try {
+      if (step === "idle" && !rawText.trim()) {
+        window.sessionStorage.removeItem(DRAFT_STORAGE_KEY);
+        return;
+      }
+      window.sessionStorage.setItem(
+        DRAFT_STORAGE_KEY,
+        JSON.stringify({
+          rawText,
+          step,
+          extractedOrder,
+          extractedText,
+          rows,
+          customerId,
+          customerType,
+          onlinePhone,
+          deliveryNote,
+          paymentMode,
+          cashReceived,
+          udhaarLeft,
+        })
+      );
+    } catch {
+      // ignore storage errors
+    }
+  }, [
+    draftHydrated,
+    rawText,
+    step,
+    extractedOrder,
+    extractedText,
+    rows,
+    customerId,
+    customerType,
+    onlinePhone,
+    deliveryNote,
+    paymentMode,
+    cashReceived,
+    udhaarLeft,
+  ]);
+
+  useEffect(() => {
+    if (!isActive) return;
     Promise.all([api.listInventory(), api.listAliases(), api.listCustomers()])
       .then(([inv, al, cust]) => {
         setInventory(inv);
@@ -144,7 +232,7 @@ export function OrderCaptureWorkspace({
       .catch(() => {
         // ignore initial load error
       });
-  }, []);
+  }, [isActive]);
 
   function handleFileChange(file: File | null) {
     setSelectedFile(file);
@@ -173,6 +261,7 @@ export function OrderCaptureWorkspace({
       return;
     }
 
+    setExtractError(null);
     setStep("extracting");
     try {
       let imageBase64: string | undefined;
@@ -184,6 +273,34 @@ export function OrderCaptureWorkspace({
       }
 
       setStep("matching");
+      // Try backend first (uses Adaption -> Gemini -> Merchant Memory) for text orders;
+      // fall back to Next.js /api/ai/extract (Gemini -> offline parser) if backend is unavailable.
+      if (!selectedFile && rawText.trim()) {
+        try {
+          const backendRes = await api.extractOrder({
+            rawText: rawText.trim(),
+            customerId,
+          });
+          const mappedRows: EditableRow[] = backendRes.order.items.map((it) => ({
+            raw_text: it.raw_text,
+            inventory_item_id: it.inventory_item_id,
+            matched_name: it.matched_name,
+            quantity: it.quantity || 1,
+            unit: it.unit || "pcs",
+            unit_price: it.unit_price || 0,
+            confidence: it.confidence || "medium",
+            was_corrected: it.was_corrected,
+          }));
+          setExtractedOrder(backendRes.order);
+          setExtractedText(backendRes.extracted_text || rawText);
+          setRows(mappedRows);
+          setStep("review");
+          return;
+        } catch {
+          // Backend unreachable or failed; fall back to /api/ai/extract
+        }
+      }
+
       const aiRes = await fetch("/api/ai/extract", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -274,8 +391,10 @@ export function OrderCaptureWorkspace({
       setRows(parsedRows);
       setStep("review");
     } catch (err) {
+      const msg = err instanceof Error ? err.message : "Extraction failed.";
       setStep("idle");
-      onToast(err instanceof Error ? err.message : "Extraction failed.");
+      setExtractError(msg);
+      onToast(msg);
     }
   }
 
@@ -299,6 +418,7 @@ export function OrderCaptureWorkspace({
           unit: inv.unit,
           unit_price: inv.unit_price,
           confidence: "high",
+          matchSource: "inventory",
           was_corrected: true,
         };
       })
@@ -508,8 +628,9 @@ export function OrderCaptureWorkspace({
       // Persist any newly mapped Hinglish phrases into Learned Aliases
       for (const r of rows) {
         if (r.was_corrected && r.inventory_item_id && r.raw_text.trim()) {
+          const cleanAlias = stripQtyUnitPrefix(r.raw_text) || r.raw_text.trim();
           await api.createAlias({
-            raw_alias: r.raw_text,
+            raw_alias: cleanAlias,
             inventory_item_id: r.inventory_item_id,
             canonical_name: r.matched_name,
           });
@@ -563,6 +684,11 @@ export function OrderCaptureWorkspace({
           : `Order ${confirmedOrderNumber} confirmed.`;
 
       const slipData = buildSlipData(confirmedOrderNumber, deliveryOtp);
+      try {
+        window.sessionStorage.removeItem(DRAFT_STORAGE_KEY);
+      } catch {
+        // ignore
+      }
       setStep("idle");
       setExtractedOrder(null);
       setRawText("");
@@ -1254,6 +1380,11 @@ export function OrderCaptureWorkspace({
           confirmLabel="Discard Draft"
           onConfirm={() => {
             setConfirmStartOver(false);
+            try {
+              window.sessionStorage.removeItem(DRAFT_STORAGE_KEY);
+            } catch {
+              // ignore
+            }
             setStep("idle");
             setExtractedOrder(null);
             setRows([]);
@@ -1541,6 +1672,29 @@ export function OrderCaptureWorkspace({
           )}
         </div>
       </div>
+
+      {extractError && (
+        <div
+          role="alert"
+          className="flex items-start justify-between gap-3 rounded-xl border border-destructive/30 bg-red-50 px-4 py-3 text-sm text-destructive"
+        >
+          <div className="flex items-start gap-2.5">
+            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+            <div>
+              <p className="font-semibold">Order Extraction / OCR Error</p>
+              <p className="mt-0.5 text-xs">{extractError}</p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => setExtractError(null)}
+            className="rounded-lg p-1 hover:bg-red-100"
+            aria-label="Dismiss error"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+      )}
 
       {/* AI Merchant Memory & Primary Action Bar */}
       <div className="card-elevated flex flex-col gap-4 rounded-xl border border-emerald-200/80 bg-gradient-to-r from-emerald-50/60 via-card to-card p-4 sm:flex-row sm:items-center sm:justify-between">
