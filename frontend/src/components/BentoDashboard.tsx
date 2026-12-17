@@ -385,10 +385,10 @@ export function BentoDashboard({
                 style={{ width: `${upiPct}%` }}
               />
             )}
-            {udhaarPct > 0 && (
+            {udhaar > 0 && (
               <div
                 className="bg-amber-500 transition-all duration-500"
-                style={{ width: `${udhaarPct}%` }}
+                style={{ width: `${Math.max(udhaarPct, 2)}%` }}
               />
             )}
           </div>

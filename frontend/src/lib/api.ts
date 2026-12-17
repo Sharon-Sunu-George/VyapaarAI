@@ -201,21 +201,25 @@ export async function getDashboardInsights(): Promise<DashboardInsights> {
     const totalUdhaar = cust.reduce((s, c) => s + c.current_balance, 0);
     const cash =
       online
-        .filter((o) => o.payment_mode === "cash")
+        .filter((o) => (o.payment_mode || "").toLowerCase() === "cash")
         .reduce((s, o) => s + o.total_amount, 0) +
       settlements
-        .filter((s) => s.mode === "cash")
+        .filter((s) => (s.mode || "").toLowerCase() === "cash")
         .reduce((sum, s) => sum + s.amount, 0);
     const upi =
       online
-        .filter((o) => o.payment_mode === "upi")
+        .filter((o) => (o.payment_mode || "").toLowerCase() === "upi")
         .reduce((s, o) => s + o.total_amount, 0) +
       settlements
-        .filter((s) => s.mode === "upi")
+        .filter((s) => (s.mode || "").toLowerCase() === "upi")
         .reduce((sum, s) => sum + s.amount, 0);
-    const udhaar = online
-      .filter((o) => o.payment_mode === "udhaar")
+    const udhaarFromOrders = online
+      .filter((o) => {
+        const m = (o.payment_mode || "").toLowerCase();
+        return m === "udhaar" || m === "credit" || m === "khata";
+      })
       .reduce((s, o) => s + o.total_amount, 0);
+    const udhaar = Math.max(udhaarFromOrders, totalUdhaar);
     return {
       today_revenue: cash + upi + udhaar,
       payment_split: { cash, upi, udhaar },
