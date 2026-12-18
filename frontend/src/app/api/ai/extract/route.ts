@@ -299,6 +299,7 @@ Rules:
       "gemini-3.8-flash",
       "gemini-3.5-flash-lite",
       "gemini-3-flash-preview",
+      "gemini-flash-latest",
       "gemini-2.5-flash",
     ].filter((m): m is string => Boolean(m && m.trim()));
 
@@ -350,29 +351,53 @@ Rules:
       },
     });
 
+    const perModelTimeoutMs = imageBase64 ? 25000 : 15000;
+    const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+    const deadline = Date.now() + 52000;
+
     let geminiRes: Response | null = null;
     let lastFetchErr: unknown = null;
     for (const model of GEMINI_MODELS) {
-      try {
-        const res = await fetch(
-          `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`,
-          {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: requestBody,
-            signal: AbortSignal.timeout(15000),
+      if (Date.now() > deadline) break;
+      const maxAttempts = 2;
+      let done = false;
+      for (let attempt = 0; attempt < maxAttempts; attempt++) {
+        if (Date.now() > deadline) break;
+        try {
+          const res = await fetch(
+            `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`,
+            {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: requestBody,
+              signal: AbortSignal.timeout(perModelTimeoutMs),
+            }
+          );
+          geminiRes = res;
+          if (res.ok) {
+            done = true;
+            break;
           }
-        );
-        geminiRes = res;
-        if (
-          res.ok ||
-          (res.status !== 404 && res.status !== 503 && res.status !== 429)
-        ) {
+          if (res.status === 503 || res.status === 429) {
+            if (attempt === 0 && Date.now() + 1500 < deadline) {
+              await sleep(1000);
+              continue;
+            }
+            break; // try next model
+          }
+          if (res.status !== 404) {
+            done = true; // non-retryable client/server error
+          }
           break;
+        } catch (fetchErr) {
+          lastFetchErr = fetchErr;
+          if (attempt === 0 && Date.now() + 1500 < deadline) {
+            await sleep(800);
+            continue;
+          }
         }
-      } catch (fetchErr) {
-        lastFetchErr = fetchErr;
       }
+      if (done) break;
     }
 
     if (!geminiRes && lastFetchErr) {
