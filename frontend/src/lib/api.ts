@@ -772,10 +772,10 @@ export async function recordCustomerUdhaar(
   return updated;
 }
 
-/** GET /health */
+/** GET /api/health */
 export async function checkHealth(): Promise<boolean> {
   try {
-    const res = await fetch(`${API_BASE_URL}/health`);
+    const res = await fetch(`${API_BASE_URL}/api/health`);
     return res.ok;
   } catch {
     return false;
