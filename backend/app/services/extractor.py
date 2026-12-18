@@ -44,7 +44,7 @@ UNIT_ALIASES = {
 def extract_text_from_image_bytes(file_bytes: bytes) -> str:
     """Run OCR on uploaded parchi image using Gemini Vision first, then pytesseract fallback."""
     try:
-        from services.adaption_client import extract_image_with_gemini
+        from app.services.adaption_client import extract_image_with_gemini
 
         extracted_text, _, source = extract_image_with_gemini(file_bytes)
         if source == "gemini_vision" and extracted_text.strip():
@@ -139,7 +139,7 @@ async def parse_order_text(raw_text: str) -> list[dict[str, Any]]:
     Uses CUSTOM_MODEL_URL -> Adaption SDK -> Gemini -> local offline Hinglish parser.
     """
     try:
-        from services.adaption_client import extract_order_with_adaption
+        from app.services.adaption_client import extract_order_with_adaption
 
         items, source = extract_order_with_adaption(raw_text)
         if items and source in ("custom_model", "adaption", "gemini"):

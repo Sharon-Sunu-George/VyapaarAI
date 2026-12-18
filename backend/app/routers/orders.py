@@ -230,7 +230,9 @@ async def confirm_order(
 
     await db.commit()
 
-    refreshed = (await db.execute(stmt)).scalars().one()
+    refreshed = (
+        await db.execute(stmt.execution_options(populate_existing=True))
+    ).scalars().one()
     return ConfirmOrderResponse(
         order=_to_order_read(refreshed),
         aliases_learned=aliases_learned,

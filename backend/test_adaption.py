@@ -1,6 +1,6 @@
 from dotenv import load_dotenv
 
-from services.adaption_client import extract_order_with_adaption
+from app.services.adaption_client import extract_order_with_adaption
 
 load_dotenv()
 

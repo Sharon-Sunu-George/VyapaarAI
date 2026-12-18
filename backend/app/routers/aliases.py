@@ -51,9 +51,19 @@ async def create_alias(
     if not inv:
         raise HTTPException(status_code=404, detail="Inventory item not found.")
 
-    alias = await learn_alias(db, payload.raw_alias, inv.id)
+    normalized = payload.raw_alias.strip().lower()
+    if not normalized:
+        raise HTTPException(status_code=422, detail="Alias cannot be empty.")
+
+    await learn_alias(db, normalized, inv.id)
     await db.commit()
-    await db.refresh(alias)
+    alias = (
+        await db.execute(
+            select(MerchantAlias).where(MerchantAlias.raw_alias == normalized)
+        )
+    ).scalars().first()
+    if not alias:
+        raise HTTPException(status_code=500, detail="Failed to save alias.")
     return MerchantAliasRead(
         id=alias.id,
         raw_alias=alias.raw_alias,

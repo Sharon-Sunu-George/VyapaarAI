@@ -134,4 +134,5 @@ async def learn_alias(
                 last_used_at=now,
             )
         )
+        await db.flush()
     return True
