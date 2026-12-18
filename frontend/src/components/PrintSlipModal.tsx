@@ -69,6 +69,77 @@ export function PrintSlipModal({
     window.open(url, "_blank", "noopener,noreferrer");
   }
 
+  function handlePrintSlip() {
+    const slipEl = document.getElementById("print-receipt-slip");
+    if (!slipEl) {
+      window.print();
+      return;
+    }
+
+    const iframe = document.createElement("iframe");
+    iframe.style.position = "fixed";
+    iframe.style.right = "0";
+    iframe.style.bottom = "0";
+    iframe.style.width = "0";
+    iframe.style.height = "0";
+    iframe.style.border = "0";
+    document.body.appendChild(iframe);
+
+    const doc = iframe.contentWindow?.document;
+    if (!doc) {
+      document.body.removeChild(iframe);
+      window.print();
+      return;
+    }
+
+    const styles = Array.from(
+      document.querySelectorAll('link[rel="stylesheet"], style')
+    )
+      .map((node) => node.outerHTML)
+      .join("\n");
+
+    doc.open();
+    doc.write(`<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <title>Receipt ${slip.orderNumber}</title>
+    ${styles}
+    <style>
+      @page { size: 80mm auto; margin: 0; }
+      html, body {
+        margin: 0 !important;
+        padding: 0 !important;
+        background: #ffffff !important;
+        height: auto !important;
+        min-height: 0 !important;
+        overflow: visible !important;
+      }
+      #print-receipt-slip {
+        width: 80mm !important;
+        max-width: 80mm !important;
+        margin: 0 auto !important;
+        padding: 5mm !important;
+        border: none !important;
+        border-radius: 0 !important;
+        box-shadow: none !important;
+        background: #ffffff !important;
+      }
+    </style>
+  </head>
+  <body>${slipEl.outerHTML}</body>
+</html>`);
+    doc.close();
+
+    setTimeout(() => {
+      iframe.contentWindow?.focus();
+      iframe.contentWindow?.print();
+      setTimeout(() => {
+        iframe.remove();
+      }, 1000);
+    }, 150);
+  }
+
   return (
     <div
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-sm"
@@ -158,10 +229,10 @@ export function PrintSlipModal({
             <table className="w-full text-[11px]">
               <thead>
                 <tr className="border-b border-dashed border-slate-300 text-left text-slate-500">
-                  <th className="pb-1.5 font-medium">Item</th>
-                  <th className="pb-1.5 text-right font-medium">Qty</th>
-                  <th className="pb-1.5 text-right font-medium">Rate</th>
-                  <th className="pb-1.5 text-right font-medium">Total</th>
+                  <th className="pb-1.5 pr-2 font-medium">Item</th>
+                  <th className="pb-1.5 pl-2 text-right font-medium whitespace-nowrap">Qty</th>
+                  <th className="pb-1.5 pl-2 text-right font-medium whitespace-nowrap">Rate</th>
+                  <th className="pb-1.5 pl-2 text-right font-medium whitespace-nowrap">Total</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-dotted divide-slate-200">
@@ -170,13 +241,13 @@ export function PrintSlipModal({
                     <td className="py-1.5 pr-2 font-sans font-medium text-slate-800">
                       {it.name}
                     </td>
-                    <td className="py-1.5 text-right tabular-nums">
+                    <td className="py-1.5 pl-2 text-right tabular-nums whitespace-nowrap">
                       {it.quantity} {it.unit}
                     </td>
-                    <td className="py-1.5 text-right tabular-nums">
+                    <td className="py-1.5 pl-2 text-right tabular-nums whitespace-nowrap">
                       ₹{it.unitPrice.toFixed(0)}
                     </td>
-                    <td className="py-1.5 text-right font-semibold tabular-nums">
+                    <td className="py-1.5 pl-2 text-right font-semibold tabular-nums whitespace-nowrap">
                       ₹{it.lineTotal.toFixed(2)}
                     </td>
                   </tr>
@@ -288,7 +359,7 @@ export function PrintSlipModal({
           </button>
           <button
             type="button"
-            onClick={() => window.print()}
+            onClick={handlePrintSlip}
             className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-primary px-4 text-xs font-semibold text-white hover:bg-primary-hover"
           >
             <Printer className="h-4 w-4" />

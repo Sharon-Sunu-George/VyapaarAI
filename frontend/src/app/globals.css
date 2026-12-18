@@ -110,24 +110,16 @@
   transform: translateY(-1px);
 }
 
+@page {
+  size: 80mm auto;
+  margin: 0;
+}
+
 @media print {
-  body * {
-    visibility: hidden !important;
-  }
-  #print-receipt-slip,
-  #print-receipt-slip * {
-    visibility: visible !important;
-  }
-  #print-receipt-slip {
-    position: absolute !important;
-    left: 0 !important;
-    top: 0 !important;
-    width: 80mm !important;
-    max-width: 100% !important;
+  html,
+  body {
     margin: 0 !important;
-    padding: 8mm !important;
-    box-shadow: none !important;
-    border: none !important;
+    padding: 0 !important;
     background: #ffffff !important;
   }
   .no-print {
