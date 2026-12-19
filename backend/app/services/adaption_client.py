@@ -331,8 +331,10 @@ def extract_text_with_gemini(raw_text: str) -> Optional[list[dict]]:
         m.strip()
         for m in (
             os.getenv("GEMINI_MODEL", ""),
-            "gemini-2.5-flash",
-            "gemini-2.0-flash",
+            "gemini-3.8-flash",
+            "gemini-3.5-flash-lite",
+            "gemini-3-flash-preview",
+            "gemini-flash-latest",
         )
         if m and m.strip()
     ]
@@ -375,30 +377,45 @@ def extract_image_with_gemini(
         '1. "extracted_text": string (the raw text transcribed from the image)\n'
         '2. "items": array of {"raw_name": string, "quantity": number, "unit": string}\n'
     )
-    try:
-        url = "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent"
-        resp = httpx.post(
-            url,
-            headers={"x-goog-api-key": gemini_key},
-            json={
-                "contents": [
-                    {
-                        "parts": [
-                            {"text": prompt},
-                            {"inline_data": {"mime_type": mime_type, "data": b64}},
-                        ]
-                    }
-                ]
-            },
-            timeout=30.0,
+    models = [
+        m.strip()
+        for m in (
+            os.getenv("GEMINI_MODEL", ""),
+            "gemini-3.8-flash",
+            "gemini-3.5-flash-lite",
+            "gemini-3-flash-preview",
+            "gemini-flash-latest",
         )
-        resp.raise_for_status()
-        output_text = resp.json()["candidates"][0]["content"]["parts"][0]["text"]
-        cleaned = _strip_code_fences(output_text)
-        data = json.loads(cleaned)
-        extracted_text = str(data.get("extracted_text") or "").strip() or "Handwritten bill"
-        items = _parse_model_output(json.dumps(data.get("items", [])), extracted_text)
-        return extracted_text, items, "gemini_vision"
-    except (Exception, ValidationError) as exc:
-        logger.warning("Gemini Vision failed (%s); using fallback.", exc)
-        return "Could not read image clearly", _regex_fallback_parse("1 item"), "fallback"
+        if m and m.strip()
+    ]
+    last_exc: Optional[Exception] = None
+    for model_name in models:
+        try:
+            url = f"https://generativelanguage.googleapis.com/v1beta/models/{model_name}:generateContent"
+            resp = httpx.post(
+                url,
+                headers={"x-goog-api-key": gemini_key},
+                json={
+                    "contents": [
+                        {
+                            "parts": [
+                                {"text": prompt},
+                                {"inline_data": {"mime_type": mime_type, "data": b64}},
+                            ]
+                        }
+                    ]
+                },
+                timeout=30.0,
+            )
+            resp.raise_for_status()
+            output_text = resp.json()["candidates"][0]["content"]["parts"][0]["text"]
+            cleaned = _strip_code_fences(output_text)
+            data = json.loads(cleaned)
+            extracted_text = str(data.get("extracted_text") or "").strip() or "Handwritten bill"
+            items = _parse_model_output(json.dumps(data.get("items", [])), extracted_text)
+            return extracted_text, items, "gemini_vision"
+        except (Exception, ValidationError) as exc:
+            last_exc = exc
+            logger.warning("Gemini Vision (%s) failed (%s).", model_name, exc)
+    logger.warning("Gemini Vision failed across all models (%s); using fallback.", last_exc)
+    return "Could not read image clearly", _regex_fallback_parse("1 item"), "fallback"
