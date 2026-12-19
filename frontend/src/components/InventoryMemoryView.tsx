@@ -94,11 +94,9 @@ export function InventoryMemoryView({
   }, [refreshKey, search]);
 
   useEffect(() => {
-    if (subTab === "memory") {
-      loadAliases();
-    }
+    loadAliases();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [refreshKey, subTab]);
+  }, [refreshKey]);
 
   async function handleCreateSku(e: React.FormEvent) {
     e.preventDefault();

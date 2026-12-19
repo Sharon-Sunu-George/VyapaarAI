@@ -231,7 +231,7 @@ export function BentoDashboard({
 
       {/* Top 4 Bento KPI Tiles */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <div className="card-elevated rounded-xl border border-border bg-card p-5">
+        <div className="card-elevated flex h-full flex-col justify-between rounded-xl border border-border bg-card p-5">
           <div className="flex items-center justify-between">
             <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
               Confirmed Sales
@@ -254,7 +254,7 @@ export function BentoDashboard({
         <button
           type="button"
           onClick={() => onNavigate("khata")}
-          className="card-elevated card-elevated-interactive rounded-xl border border-border bg-card p-5 text-left"
+          className="card-elevated card-elevated-interactive flex h-full flex-col justify-between rounded-xl border border-border bg-card p-5 text-left"
         >
           <div className="flex items-center justify-between">
             <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
@@ -275,7 +275,7 @@ export function BentoDashboard({
         <button
           type="button"
           onClick={() => onNavigate("inventory")}
-          className="card-elevated card-elevated-interactive rounded-xl border border-border bg-card p-5 text-left"
+          className="card-elevated card-elevated-interactive flex h-full flex-col justify-between rounded-xl border border-border bg-card p-5 text-left"
         >
           <div className="flex items-center justify-between">
             <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
@@ -405,7 +405,7 @@ export function BentoDashboard({
       {/* Bottom 2 Bento Panels */}
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         {/* Top Moving SKUs */}
-        <div className="card-elevated rounded-xl border border-border bg-card p-5">
+        <div className="card-elevated flex h-full flex-col justify-between rounded-xl border border-border bg-card p-5">
           <div className="flex items-center justify-between">
             <h2 className="text-sm font-semibold text-foreground">
               Top-Moving SKUs
@@ -432,7 +432,7 @@ export function BentoDashboard({
                     <div className="flex items-center gap-3">
                       <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-muted">
                         <div
-                          className="h-full rounded-full bg-primary/80 transition-all duration-500"
+                          className="h-full rounded-full bg-primary transition-all duration-500"
                           style={{ width: `${pct}%` }}
                         />
                       </div>
@@ -466,7 +466,7 @@ export function BentoDashboard({
         </div>
 
         {/* Low Stock Watchlist */}
-        <div className="card-elevated rounded-xl border border-border bg-card p-5">
+        <div className="card-elevated flex h-full flex-col justify-between rounded-xl border border-border bg-card p-5">
           <div className="flex items-center justify-between">
             <h2 className="text-sm font-semibold text-foreground">
               Low-Stock Watchlist

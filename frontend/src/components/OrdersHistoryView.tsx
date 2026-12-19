@@ -144,11 +144,13 @@ export function OrdersHistoryView({
           <div className="relative">
             <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" />
             <input
+              id="orders-search"
+              name="orders-search"
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Search order, customer, item..."
-              className="h-9 w-56 rounded-lg border border-border bg-card pl-9 pr-3 text-sm text-foreground focus:border-primary focus:outline-none"
+              className="h-9 w-full rounded-lg border border-border bg-card pl-9 pr-3 text-sm text-foreground focus:border-primary focus:outline-none sm:w-72"
             />
           </div>
 
@@ -368,6 +370,7 @@ export function OrdersHistoryView({
               </div>
               <button
                 type="button"
+                aria-label="Close"
                 onClick={() => setSelectedOrder(null)}
                 className="rounded-lg p-1.5 text-muted-foreground hover:bg-muted"
               >
