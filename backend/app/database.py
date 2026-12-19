@@ -7,12 +7,18 @@ from sqlalchemy.orm import DeclarativeBase
 
 load_dotenv()
 
+is_vercel = bool(os.getenv("VERCEL"))
 default_db = (
     "sqlite+aiosqlite:////tmp/vyapaar.db"
-    if os.getenv("VERCEL")
-    else "sqlite+aiosqlite:///./vyapaar.db"
+    if is_vercel
+    else "sqlite+aiosqlite:///./vyapaarai.db"
 )
-DATABASE_URL = os.getenv("DATABASE_URL", default_db)
+raw_db_url = os.getenv("DATABASE_URL", "").strip()
+if is_vercel and raw_db_url.startswith("sqlite") and "///./" in raw_db_url:
+    # Vercel's filesystem is read-only except /tmp; override relative SQLite paths
+    DATABASE_URL = "sqlite+aiosqlite:////tmp/vyapaar.db"
+else:
+    DATABASE_URL = raw_db_url or default_db
 
 engine = create_async_engine(
     DATABASE_URL,
