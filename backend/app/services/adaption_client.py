@@ -331,9 +331,9 @@ def extract_text_with_gemini(raw_text: str) -> Optional[list[dict]]:
         m.strip()
         for m in (
             os.getenv("GEMINI_MODEL", ""),
-            "gemini-3.8-flash",
-            "gemini-3.5-flash-lite",
             "gemini-3-flash-preview",
+            "gemini-3.5-flash-lite",
+            "gemini-3.8-flash",
             "gemini-flash-latest",
         )
         if m and m.strip()
@@ -346,7 +346,10 @@ def extract_text_with_gemini(raw_text: str) -> Optional[list[dict]]:
                 headers={"x-goog-api-key": gemini_key},
                 json={
                     "contents": [{"parts": [{"text": prompt}]}],
-                    "generationConfig": {"temperature": 0.1},
+                    "generationConfig": {
+                        "temperature": 0.1,
+                        "responseMimeType": "application/json",
+                    },
                 },
                 timeout=20.0,
             )
@@ -381,9 +384,9 @@ def extract_image_with_gemini(
         m.strip()
         for m in (
             os.getenv("GEMINI_MODEL", ""),
-            "gemini-3.8-flash",
-            "gemini-3.5-flash-lite",
             "gemini-3-flash-preview",
+            "gemini-3.5-flash-lite",
+            "gemini-3.8-flash",
             "gemini-flash-latest",
         )
         if m and m.strip()
@@ -403,7 +406,11 @@ def extract_image_with_gemini(
                                 {"inline_data": {"mime_type": mime_type, "data": b64}},
                             ]
                         }
-                    ]
+                    ],
+                    "generationConfig": {
+                        "temperature": 0.1,
+                        "responseMimeType": "application/json",
+                    },
                 },
                 timeout=30.0,
             )
