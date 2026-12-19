@@ -284,7 +284,7 @@ def extract_order_with_adaption(raw_text: str) -> tuple[list[dict], str]:
                 custom_url,
                 json={"raw_text": raw_text},
                 headers={"ngrok-skip-browser-warning": "true"},
-                timeout=12.0,
+                timeout=45.0,
             )
             resp.raise_for_status()
             output_text = resp.json()["output_text"]
