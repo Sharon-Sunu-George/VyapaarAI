@@ -16,6 +16,10 @@ export interface InventoryItem {
   low_stock_threshold: number;
   updated_at: string;
   is_low_stock: boolean;
+  brand?: string | null;
+  subcategory?: string | null;
+  pack_sizes?: string | null;
+  search_keywords?: string | null;
   expiry_date?: string | null;
 }
 

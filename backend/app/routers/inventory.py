@@ -5,7 +5,7 @@ from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import get_db
-from app.models import InventoryItem
+from app.models import InventoryItem, MerchantAlias
 from app.schemas import InventoryItemCreate, InventoryItemRead, InventoryItemUpdate
 
 router = APIRouter(prefix="/api/inventory", tags=["inventory"])
@@ -22,6 +22,10 @@ def _to_inventory_read(item: InventoryItem) -> InventoryItemRead:
         stock_qty=item.stock_qty,
         low_stock_threshold=item.low_stock_threshold,
         expiry_date=item.expiry_date,
+        brand=item.brand,
+        subcategory=item.subcategory,
+        pack_sizes=item.pack_sizes,
+        search_keywords=item.search_keywords,
         updated_at=item.updated_at,
         is_low_stock=item.stock_qty <= item.low_stock_threshold,
     )
@@ -41,6 +45,15 @@ async def list_inventory(
                 InventoryItem.canonical_name.ilike(term),
                 InventoryItem.sku.ilike(term),
                 InventoryItem.category.ilike(term),
+                InventoryItem.subcategory.ilike(term),
+                InventoryItem.brand.ilike(term),
+                InventoryItem.search_keywords.ilike(term),
+                select(MerchantAlias.id)
+                .where(
+                    MerchantAlias.inventory_item_id == InventoryItem.id,
+                    MerchantAlias.raw_alias.ilike(term),
+                )
+                .exists(),
             )
         )
     if low_stock_only:

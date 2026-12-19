@@ -7,21 +7,45 @@ from app.database import Base, engine
 from app.routers import aliases, customers, insights, inventory, orders
 
 
+# Additive columns introduced after the first deployment. Existing databases
+# predate them, and create_all() only creates missing tables, so they are added
+# here. All of them are nullable, so this is safe to run on every startup.
+_INVENTORY_COLUMNS: dict[str, str] = {
+    "expiry_date": "VARCHAR(32)",
+    "brand": "VARCHAR(120)",
+    "subcategory": "VARCHAR(120)",
+    "pack_sizes": "TEXT",
+    "search_keywords": "TEXT",
+}
+
+
+async def _ensure_inventory_columns(conn) -> None:
+    if conn.dialect.name == "sqlite":
+        rows = (await conn.exec_driver_sql("PRAGMA table_info(inventory_items)")).fetchall()
+        existing = {row[1] for row in rows}
+    else:
+        rows = (
+            await conn.exec_driver_sql(
+                "SELECT column_name FROM information_schema.columns "
+                "WHERE table_name = 'inventory_items' AND table_schema = current_schema()"
+            )
+        ).fetchall()
+        existing = {row[0] for row in rows}
+
+    for column, ddl_type in _INVENTORY_COLUMNS.items():
+        if column not in existing:
+            await conn.exec_driver_sql(
+                f"ALTER TABLE inventory_items ADD COLUMN {column} {ddl_type}"
+            )
+
+
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
-        # Backward-compatible column check for existing SQLite databases
-        if conn.dialect.name == "sqlite":
-            cols = (
-                await conn.exec_driver_sql("PRAGMA table_info(inventory_items)")
-            ).fetchall()
-            col_names = {row[1] for row in cols}
-            if "expiry_date" not in col_names:
-                await conn.exec_driver_sql(
-                    "ALTER TABLE inventory_items ADD COLUMN expiry_date VARCHAR(32)"
-                )
+        await _ensure_inventory_columns(conn)
     yield
+
 
 
 app = FastAPI(

@@ -42,6 +42,10 @@ class InventoryItem(Base):
     stock_qty: Mapped[float] = mapped_column(Float, default=0.0, nullable=False)
     low_stock_threshold: Mapped[float] = mapped_column(Float, default=5.0, nullable=False)
     expiry_date: Mapped[Optional[str]] = mapped_column(String(32), nullable=True)
+    brand: Mapped[Optional[str]] = mapped_column(String(120), nullable=True)
+    subcategory: Mapped[Optional[str]] = mapped_column(String(120), nullable=True)
+    pack_sizes: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    search_keywords: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=utc_now, onupdate=utc_now
     )

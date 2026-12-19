@@ -416,7 +416,7 @@ export function InventoryMemoryView({
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search SKU, name, or category..."
+              placeholder="Search SKU, name, brand, subcategory, or alias..."
               className="h-11 w-full rounded-xl border border-border bg-card pl-9 pr-3 text-base text-foreground focus:border-primary focus:outline-none sm:text-sm"
             />
           </div>
@@ -451,7 +451,13 @@ export function InventoryMemoryView({
                       </div>
                       <div className="mt-0.5 font-mono text-xs text-muted-foreground">
                         {item.sku} · {item.category}
+                        {item.subcategory ? ` › ${item.subcategory}` : ""}
                       </div>
+                      {(item.brand || item.pack_sizes) && (
+                        <div className="mt-0.5 text-xs text-muted-foreground">
+                          {[item.brand, item.pack_sizes].filter(Boolean).join(" · ")}
+                        </div>
+                      )}
                     </div>
                     <div className="text-right font-bold tabular-nums text-foreground">
                       ₹{item.unit_price.toFixed(2)}/{item.unit}
@@ -559,10 +565,19 @@ export function InventoryMemoryView({
                       </div>
                       <div className="text-xs text-muted-foreground">
                         {item.sku} · {item.unit}
+                        {item.brand ? ` · ${item.brand}` : ""}
                       </div>
+                      {item.pack_sizes && (
+                        <div className="text-xs text-muted-foreground/80">
+                          Packs: {item.pack_sizes}
+                        </div>
+                      )}
                     </td>
                     <td className="px-4 py-3 text-xs text-muted-foreground">
-                      {item.category}
+                      <div>{item.category}</div>
+                      {item.subcategory && (
+                        <div className="text-muted-foreground/80">{item.subcategory}</div>
+                      )}
                     </td>
                     <td className="px-4 py-3 font-medium tabular-nums text-foreground">
                       ₹{item.unit_price.toFixed(2)}
