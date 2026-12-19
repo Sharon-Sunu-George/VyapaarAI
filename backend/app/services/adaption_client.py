@@ -23,7 +23,7 @@ def get_adaption_client() -> Optional[Adaption]:
     if not api_key or api_key == "pt_live_your_key_here":
         return None
     if _client is None:
-        _client = Adaption(api_key=api_key)
+        _client = Adaption(api_key=api_key, timeout=10.0, max_retries=0)
     return _client
 
 
@@ -338,9 +338,10 @@ def extract_text_with_gemini(raw_text: str) -> Optional[list[dict]]:
     ]
     for model_name in models:
         try:
-            url = f"https://generativelanguage.googleapis.com/v1beta/models/{model_name}:generateContent?key={gemini_key}"
+            url = f"https://generativelanguage.googleapis.com/v1beta/models/{model_name}:generateContent"
             resp = httpx.post(
                 url,
+                headers={"x-goog-api-key": gemini_key},
                 json={
                     "contents": [{"parts": [{"text": prompt}]}],
                     "generationConfig": {"temperature": 0.1},
@@ -375,9 +376,10 @@ def extract_image_with_gemini(
         '2. "items": array of {"raw_name": string, "quantity": number, "unit": string}\n'
     )
     try:
-        url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key={gemini_key}"
+        url = "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent"
         resp = httpx.post(
             url,
+            headers={"x-goog-api-key": gemini_key},
             json={
                 "contents": [
                     {

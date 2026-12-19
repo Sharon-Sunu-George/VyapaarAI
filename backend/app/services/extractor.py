@@ -71,10 +71,11 @@ def extract_text_from_image_bytes(file_bytes: bytes) -> str:
 
 
 def normalize_hinglish(text: str) -> str:
-    """Normalize common Hinglish/kirana shorthand and whitespace."""
+    """Normalize common Hinglish/kirana shorthand while preserving line breaks."""
     cleaned = text.replace("\r\n", "\n").replace(";", "\n")
     cleaned = re.sub(r"[•●▪\-–—]+", " ", cleaned)
-    cleaned = re.sub(r"\s+", " ", cleaned).strip()
+    cleaned = re.sub(r"[ \t]+", " ", cleaned)
+    cleaned = re.sub(r"\n{2,}", "\n", cleaned).strip()
     return cleaned
 
 
