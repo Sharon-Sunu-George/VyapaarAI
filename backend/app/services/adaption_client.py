@@ -27,6 +27,36 @@ def get_adaption_client() -> Optional[Adaption]:
     return _client
 
 
+async def is_custom_model_live() -> bool:
+    """Ping the Kaggle/ngrok hosted custom model endpoint to check if it is live."""
+    custom_url = os.getenv("CUSTOM_MODEL_URL", "").strip()
+    if not custom_url:
+        return False
+    from urllib.parse import urlsplit
+
+    parts = urlsplit(custom_url)
+    if not parts.scheme or not parts.netloc:
+        return False
+    base_url = f"{parts.scheme}://{parts.netloc}"
+    headers = {"ngrok-skip-browser-warning": "true"}
+    try:
+        async with httpx.AsyncClient(timeout=2.5, headers=headers) as client:
+            resp = await client.get(f"{base_url}/health")
+            if resp.headers.get("ngrok-error-code"):
+                return False
+            if resp.status_code < 400:
+                return True
+            if resp.status_code == 404:
+                # Server may be live without a /health route; try root.
+                root_resp = await client.get(base_url)
+                if root_resp.headers.get("ngrok-error-code"):
+                    return False
+                return root_resp.status_code < 400
+            return False
+    except Exception:
+        return False
+
+
 class ExtractedRawItem(BaseModel):
     raw_name: str = Field(min_length=1)
     quantity: float = Field(default=1.0, gt=0)

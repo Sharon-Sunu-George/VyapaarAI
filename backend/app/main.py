@@ -5,6 +5,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.database import Base, engine
 from app.routers import aliases, customers, insights, inventory, orders
+from app.services.adaption_client import is_custom_model_live
 
 
 # Additive columns introduced after the first deployment. Existing databases
@@ -78,4 +79,8 @@ app.include_router(insights.router)
 @app.get("/health")
 @app.get("/api/health")
 async def health_check() -> dict:
-    return {"status": "ok", "service": "vyapaarai-backend"}
+    return {
+        "status": "ok",
+        "service": "vyapaarai-backend",
+        "custom_model_live": await is_custom_model_live(),
+    }

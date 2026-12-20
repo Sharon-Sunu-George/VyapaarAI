@@ -782,6 +782,26 @@ export async function checkHealth(): Promise<boolean> {
   }
 }
 
+export interface HealthStatus {
+  online: boolean;
+  customModelLive: boolean;
+}
+
+/** GET /api/health with hosted custom model status */
+export async function checkHealthStatus(): Promise<HealthStatus> {
+  try {
+    const res = await fetch(`${API_BASE_URL}/api/health`);
+    if (!res.ok) return { online: false, customModelLive: false };
+    const data = (await res.json()) as { custom_model_live?: boolean };
+    return {
+      online: true,
+      customModelLive: Boolean(data.custom_model_live),
+    };
+  } catch {
+    return { online: false, customModelLive: false };
+  }
+}
+
 export const api = {
   extractOrder,
   confirmOrder,
@@ -803,4 +823,5 @@ export const api = {
   settleCustomerPayment,
   recordCustomerUdhaar,
   checkHealth,
+  checkHealthStatus,
 };

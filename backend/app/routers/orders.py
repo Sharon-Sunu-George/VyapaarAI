@@ -109,7 +109,7 @@ async def extract_order(
                 raw_text=item["raw_text"],
                 inventory_item_id=resolved["inventory_item_id"],
                 matched_name=resolved["matched_name"],
-                quantity=item["qty"],
+                quantity=resolved.get("quantity", item["qty"]),
                 unit=resolved["unit"],
                 unit_price=resolved["unit_price"],
                 line_total=resolved["line_total"],
@@ -168,7 +168,22 @@ async def confirm_order(
     aliases_learned = 0
 
     for item_in in payload.items:
-        line_total = round(item_in.quantity * item_in.unit_price, 2)
+        # Skip unavailable / unmapped items so they are not added to the final order
+        if (
+            item_in.inventory_item_id is None
+            or "(not available)" in (item_in.matched_name or "").lower()
+        ):
+            continue
+
+        inv_res = await db.execute(
+            select(InventoryItem).where(InventoryItem.id == item_in.inventory_item_id)
+        )
+        inv = inv_res.scalars().first()
+        if not inv or inv.stock_qty <= 0:
+            continue
+
+        actual_qty = min(item_in.quantity, inv.stock_qty)
+        line_total = round(actual_qty * item_in.unit_price, 2)
         total_amount += line_total
 
         order.items.append(
@@ -176,7 +191,7 @@ async def confirm_order(
                 raw_text=item_in.raw_text,
                 inventory_item_id=item_in.inventory_item_id,
                 matched_name=item_in.matched_name,
-                quantity=item_in.quantity,
+                quantity=actual_qty,
                 unit=item_in.unit,
                 unit_price=item_in.unit_price,
                 line_total=line_total,
@@ -185,24 +200,18 @@ async def confirm_order(
             )
         )
 
-        # Deduct stock if mapped to an inventory item
-        if item_in.inventory_item_id is not None:
-            inv_res = await db.execute(
-                select(InventoryItem).where(InventoryItem.id == item_in.inventory_item_id)
-            )
-            inv = inv_res.scalars().first()
-            if inv:
-                inv.stock_qty = max(0.0, round(inv.stock_qty - item_in.quantity, 2))
+        # Deduct stock
+        inv.stock_qty = max(0.0, round(inv.stock_qty - actual_qty, 2))
 
-            # Trigger Merchant Memory alias learning if corrected or newly mapped
-            if item_in.was_corrected and item_in.raw_text.strip():
-                learned = await learn_alias(
-                    db=db,
-                    raw_text=item_in.raw_text,
-                    inventory_item_id=item_in.inventory_item_id,
-                )
-                if learned:
-                    aliases_learned += 1
+        # Trigger Merchant Memory alias learning if corrected or newly mapped
+        if item_in.was_corrected and item_in.raw_text.strip():
+            learned = await learn_alias(
+                db=db,
+                raw_text=item_in.raw_text,
+                inventory_item_id=item_in.inventory_item_id,
+            )
+            if learned:
+                aliases_learned += 1
 
     order.customer_id = payload.customer_id
     order.payment_mode = payload.payment_mode

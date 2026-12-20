@@ -48,12 +48,16 @@ export default function HomePage() {
   );
   const [resumeOrder, setResumeOrder] = useState<Order | null>(null);
   const [isBackendOnline, setIsBackendOnline] = useState<boolean | null>(null);
+  const [isCustomModelLive, setIsCustomModelLive] = useState<boolean>(false);
 
   useEffect(() => {
     let active = true;
     const check = () => {
-      api.checkHealth().then((ok) => {
-        if (active) setIsBackendOnline(ok);
+      api.checkHealthStatus().then(({ online, customModelLive }) => {
+        if (active) {
+          setIsBackendOnline(online);
+          setIsCustomModelLive(customModelLive);
+        }
       });
     };
     check();
@@ -144,25 +148,42 @@ export default function HomePage() {
 
           <div className="flex items-center gap-2">
             {isBackendOnline !== null && (
-              <span
-                title={
-                  isBackendOnline
-                    ? "Connected to VyapaarAI backend"
-                    : "Backend unreachable — using local browser storage"
-                }
-                className={`inline-flex h-8 items-center gap-1.5 rounded-full border px-2.5 text-xs font-medium ${
-                  isBackendOnline
-                    ? "border-border bg-success-bg text-success"
-                    : "border-border bg-warning-bg text-warning"
-                }`}
-              >
-                {isBackendOnline ? (
-                  <Wifi className="h-3.5 w-3.5" aria-hidden="true" />
-                ) : (
-                  <WifiOff className="h-3.5 w-3.5" aria-hidden="true" />
-                )}
-                <span>{isBackendOnline ? "Synced" : "Offline"}</span>
-              </span>
+              <>
+                <span
+                  title={
+                    isCustomModelLive
+                      ? "Hosted custom model is live"
+                      : "Hosted custom model is offline"
+                  }
+                  aria-label={
+                    isCustomModelLive
+                      ? "Hosted custom model is live"
+                      : "Hosted custom model is offline"
+                  }
+                  className={`h-2.5 w-2.5 shrink-0 rounded-full ${
+                    isCustomModelLive ? "bg-emerald-500" : "bg-red-500"
+                  }`}
+                />
+                <span
+                  title={
+                    isBackendOnline
+                      ? "Connected to VyapaarAI backend"
+                      : "Backend unreachable — using local browser storage"
+                  }
+                  className={`inline-flex h-8 items-center gap-1.5 rounded-full border px-2.5 text-xs font-medium ${
+                    isBackendOnline
+                      ? "border-border bg-success-bg text-success"
+                      : "border-border bg-warning-bg text-warning"
+                  }`}
+                >
+                  {isBackendOnline ? (
+                    <Wifi className="h-3.5 w-3.5" aria-hidden="true" />
+                  ) : (
+                    <WifiOff className="h-3.5 w-3.5" aria-hidden="true" />
+                  )}
+                  <span>{isBackendOnline ? "Synced" : "Offline"}</span>
+                </span>
+              </>
             )}
           </div>
         </div>
