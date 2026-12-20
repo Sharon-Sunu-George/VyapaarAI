@@ -997,7 +997,7 @@ export function OrderCaptureWorkspace({
                                     : parseFloat(e.target.value),
                               })
                             }
-                            className="h-9 w-full rounded-lg border border-border bg-card px-2 text-sm tabular-nums focus:border-primary focus:outline-none"
+                            className="h-9 w-full min-w-[56px] rounded-lg border border-border bg-card px-2 text-center text-sm tabular-nums [appearance:textfield] focus:border-primary focus:outline-none [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
                           />
                         </td>
                         <td className="px-2 py-2.5">
@@ -1007,7 +1007,7 @@ export function OrderCaptureWorkspace({
                             onChange={(e) =>
                               updateRow(idx, { unit: e.target.value })
                             }
-                            className="h-9 w-full rounded-lg border border-border bg-card px-2 text-sm focus:border-primary focus:outline-none"
+                            className="h-9 w-full min-w-[56px] rounded-lg border border-border bg-card px-2 text-center text-sm focus:border-primary focus:outline-none"
                           />
                         </td>
                         <td className="px-2 py-2.5">
@@ -1024,7 +1024,7 @@ export function OrderCaptureWorkspace({
                                     : parseFloat(e.target.value),
                               })
                             }
-                            className="h-9 w-full rounded-lg border border-border bg-card px-2 text-sm tabular-nums focus:border-primary focus:outline-none"
+                            className="h-9 w-full min-w-[56px] rounded-lg border border-border bg-card px-2 text-center text-sm tabular-nums [appearance:textfield] focus:border-primary focus:outline-none [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
                           />
                         </td>
                         <td className="px-2 py-2.5 text-right font-medium tabular-nums">
