@@ -334,6 +334,7 @@ export function OrderCaptureWorkspace({
         onToast(aiData.fallbackReason);
       }
 
+      const invById = new Map(inventory.map((inv) => [inv.id, inv]));
       const parsedRows: EditableRow[] = (aiData.items || []).map(
         (it: {
           rawText: string;
@@ -344,18 +345,22 @@ export function OrderCaptureWorkspace({
           unitPrice: number;
           confidence: ConfidenceLevel;
           matchSource?: "memory" | "inventory" | "unmatched";
-        }) => ({
-          raw_text: it.rawText,
-          inventory_item_id: it.matchedSkuId ?? null,
-          matched_name: it.itemName,
-          quantity: it.quantity || 1,
-          unit: it.unit || "pcs",
-          unit_price: it.unitPrice || 0,
-          confidence: it.confidence || "medium",
-          matchSource:
-            it.matchSource || (it.matchedSkuId ? "inventory" : "unmatched"),
-          was_corrected: false,
-        })
+        }) => {
+          const matchedInv =
+            it.matchedSkuId != null ? invById.get(it.matchedSkuId) : undefined;
+          return {
+            raw_text: it.rawText,
+            inventory_item_id: it.matchedSkuId ?? null,
+            matched_name: matchedInv?.canonical_name || it.itemName,
+            quantity: it.quantity || 1,
+            unit: matchedInv?.unit || it.unit || "pcs",
+            unit_price: matchedInv ? matchedInv.unit_price : it.unitPrice || 0,
+            confidence: it.confidence || "medium",
+            matchSource:
+              it.matchSource || (it.matchedSkuId ? "inventory" : "unmatched"),
+            was_corrected: false,
+          };
+        }
       );
 
       // Create draft order in backend if available, otherwise use local draft

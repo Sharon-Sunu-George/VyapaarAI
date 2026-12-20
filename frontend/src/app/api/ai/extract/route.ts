@@ -191,6 +191,85 @@ function deterministicFallbackParse(
   return { extractedText: rawText, items };
 }
 
+function reconcileItemsWithLedger(
+  rawItems: ParsedItemOutput[],
+  inventory: InventoryContextItem[],
+  aliases: AliasContextItem[]
+): ParsedItemOutput[] {
+  const invById = new Map(inventory.map((i) => [i.id, i]));
+  return rawItems.map((it) => {
+    const qty = Number(it.quantity) > 0 ? Number(it.quantity) : 1;
+    let inv =
+      it.matchedSkuId != null ? invById.get(it.matchedSkuId) : undefined;
+    let matchSource: ParsedItemOutput["matchSource"] = it.matchSource || "unmatched";
+    let confidence: ParsedItemOutput["confidence"] = it.confidence || "medium";
+
+    if (!inv) {
+      const qRaw = (it.rawText || "").toLowerCase().trim();
+      const qName = (it.itemName || "").toLowerCase().trim();
+      const cleaned = qName
+        .replace(
+          /\s+\d+(?:\.\d+)?\s*(kg|kilo|kgs|g|gm|gms|gram|grams|l|ltr|litre|liter|ml|pcs|pc|pkt|pkts|pack)\b/gi,
+          ""
+        )
+        .trim();
+
+      const aliasHit = aliases.find((a) => {
+        const al = a.raw_alias.toLowerCase();
+        return al === cleaned || al === qName || (al.length >= 3 && (qRaw.includes(al) || qName.includes(al)));
+      });
+      if (aliasHit) {
+        inv = invById.get(aliasHit.inventory_item_id);
+        if (inv) {
+          matchSource = "memory";
+          confidence = "high";
+        }
+      }
+
+      if (!inv && cleaned) {
+        inv =
+          inventory.find((i) => i.canonical_name.toLowerCase() === cleaned) ||
+          inventory.find((i) => i.canonical_name.toLowerCase().includes(cleaned)) ||
+          inventory.find((i) =>
+            cleaned
+              .split(/\s+/)
+              .filter((w) => w.length >= 3)
+              .some((w) => i.canonical_name.toLowerCase().includes(w))
+          );
+        if (inv) {
+          matchSource = "inventory";
+          confidence = "medium";
+        }
+      }
+    }
+
+    if (inv) {
+      const unitPrice = inv.unit_price;
+      return {
+        ...it,
+        matchedSkuId: inv.id,
+        itemName: inv.canonical_name,
+        quantity: qty,
+        unit: inv.unit || it.unit || "pcs",
+        unitPrice,
+        lineTotal: Math.round(unitPrice * qty * 100) / 100,
+        confidence,
+        matchSource: matchSource === "unmatched" ? "inventory" : matchSource,
+      };
+    }
+
+    return {
+      ...it,
+      matchedSkuId: null,
+      quantity: qty,
+      unitPrice: 0,
+      lineTotal: 0,
+      confidence: "low",
+      matchSource: "unmatched",
+    };
+  });
+}
+
 export async function POST(req: NextRequest) {
   try {
     const contentType = req.headers.get("content-type") || "";
@@ -448,9 +527,15 @@ Rules:
       items?: ParsedItemOutput[];
     };
 
+    const reconciled = reconcileItemsWithLedger(
+      Array.isArray(parsed.items) ? parsed.items : [],
+      inventory,
+      aliases
+    );
+
     return NextResponse.json({
       extractedText: parsed.extractedText || rawText || "Image Parchi",
-      items: Array.isArray(parsed.items) ? parsed.items : [],
+      items: reconciled,
       fallbackUsed: false,
     });
   } catch (err) {
