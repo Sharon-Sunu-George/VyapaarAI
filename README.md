@@ -1,102 +1,87 @@
 # VyapaarAI
 
-**AI-powered business assistant for neighbourhood retailers, turning informal orders into organized business records.**
+**AI-powered Bazaar Ledger & POS assistant for Indian *kirana* stores — turning informal text and handwritten *parchi* orders into structured bills, inventory updates, and digital *khata* (*udhaar*) records.**
 
 ---
 
-## Project Overview
+## Why VyapaarAI?
 
-VyapaarAI is a software project built for small neighbourhood retailers in India—particularly grocery and *kirana* stores. Its goal is to help shopkeepers convert everyday, informal business inputs into structured, verifiable digital records without forcing them to change how their customers place orders.
+Neighbourhood *kirana* shops receive daily orders in messy, informal formats: WhatsApp messages, Hinglish/regional transliterations, and photos of handwritten shopping slips (*parchis*). Generic POS software expects strict SKU entry, which is too slow at the counter.
 
-Shopkeepers routinely receive business information in unstructured formats:
-
-- Typed customer orders (via chat or quick notes, often in mixed English, Hindi, or regional transliterations)
-- Handwritten shopping lists on paper
-- Product names and shorthand quantities
-- Supplier invoices and bills
-- Payment and credit (*udhaar*) notes
-
-VyapaarAI pairs Optical Character Recognition (OCR) with an adapted language model and a shop-specific memory system to parse these inputs into structured drafts. Every extracted record is presented to the shopkeeper for review and correction before it is saved.
+VyapaarAI lets shopkeepers keep taking orders the way customers already send them—then converts those inputs into reviewable, ledger-matched drafts with **mandatory human confirmation** before saving.
 
 ---
 
-## Problem Statement
+## Key Features
 
-Neighbourhood kirana stores handle high daily transaction volumes with informal workflows. Customers send lists as WhatsApp text, voice-transcribed notes, or photos of handwritten slips. Tracking items, quantities, supplier bills, and credit balances manually in notebooks leads to missed items, calculation errors, and difficulty reviewing daily sales or outstanding credit.
-
-Generic accounting or POS software often requires strict, manual data entry using standardized SKUs, which is too slow for busy shopkeepers and does not handle local product nicknames, mixed-language shorthand, or handwritten lists.
-
----
-
-## Proposed Solution
-
-VyapaarAI bridges the gap between informal inputs and structured bookkeeping by:
-
-1. Accepting raw text or images of handwritten lists and bills.
-2. Extracting text from images via OCR and interpreting the content with a compact, domain-adapted language model.
-3. Resolving shop-specific product aliases (e.g., local shorthand or brand preferences) using a separate database-backed merchant memory rather than baking store-specific data into the model weights.
-4. Enforcing deterministic backend validation and **mandatory human-in-the-loop confirmation** before any record is committed to the database.
-
----
-
-## How VyapaarAI Works
-
-The planned end-to-end workflow follows seven steps:
-
-1. **Input:** The shopkeeper enters a typed order or uploads an image (handwritten list or bill).
-2. **OCR Extraction:** If the input is an image, OCR extracts the raw text.
-3. **AI Interpretation:** An adapted language model parses the raw text into a structured draft (items, quantities, units, customer/payment hints).
-4. **Merchant Memory Resolution:** Store-specific product aliases and past corrections are applied from a dedicated database lookup.
-5. **Backend Validation:** Deterministic backend rules validate schemas, units, quantities, and totals.
-6. **Human Verification:** The shopkeeper reviews the parsed draft, edits any mistakes, and confirms the order. **Human confirmation is mandatory before saving.**
-7. **Persistence:** Confirmed records are stored in the SQLite database and reflected in order history and summaries.
+- **Informal Order Capture (Text & Image)**
+  - Paste typed orders (English, Hinglish, Kannada/regional transliterations) or upload a photo of a handwritten *parchi*.
+  - Multi-layer AI extraction with strict Pydantic / JSON validation.
+- **Authoritative Ledger Reconciliation & Pack-Weight Matching**
+  - Extracted items are reconciled directly against the live inventory ledger and merchant aliases so prices always come from the database, never AI guesses.
+  - Bulk weight requests (e.g. `2kg` vs a `5kg` pack SKU) default to `1` pack and flag the row for review instead of silently multiplying weight.
+  - Automatic **in-stock substitution** suggests similar in-stock brands/packs when an item is out of stock, and excludes unavailable items from the final confirmed order.
+- **Merchant Memory (Alias Learning)**
+  - Database-backed alias table (`merchant_aliases`) using `rapidfuzz` fuzzy matching.
+  - When a shopkeeper corrects a mapping during review, VyapaarAI remembers it for future orders (view, add, or delete learned nicknames in the UI).
+- **16-Category Indian Kirana Catalogue**
+  - Idempotent seed scripts in `backend/seed/catalogue/` covering Groceries & Staples, Oils & Ghee, Spices & Masalas, Snacks, Beverages, Dairy & Bakery, Vegetables, Fruits, Household Cleaning, Personal Care, Home & Kitchen, Pooja Items, Baby Products, Stationery, Pet Supplies, and Other Essentials.
+  - Includes regional names and search keywords (English, Hindi/Hinglish, Kannada, Tamil) plus `brand`, `subcategory`, and `pack_sizes`.
+- **Inventory & Expiry Management**
+  - Search by SKU, name, brand, subcategory, keywords, or merchant alias.
+  - Quick restock (`+5`), full SKU edit modal, low-stock alerts, and expiry status tracking.
+- **Digital Khata (*Udhaar*) Ledger**
+  - Track customer credit balances, credit limits, and debit/credit transaction history.
+  - Supports **Cash**, **UPI (QR code)**, and **Udhaar** payments, quick-settlement chips, and automatic surfacing of `Udhaar: ₹...` notes from pasted/OCR order text.
+- **Offline-First Resilience & Receipt Printing**
+  - Graceful `localStorage` fallback if the backend is temporarily unreachable.
+  - Live header indicator showing backend sync status (`Synced` / `Offline`) and custom model health dot (green = hosted model live, amber = synced using fallback AI, red = offline).
+  - Isolated 80mm thermal receipt slip preview/printing and WhatsApp summary share.
 
 ---
 
-## Core Planned Features
+## How the AI Pipeline Works
 
-*These are the planned product capabilities; the backend API and data persistence are implemented, while OCR and model integration remain dependent on optional local services.*
+```text
+  Text / Handwritten Parchi Image
+                │
+                ▼
+     ┌─────────────────────┐
+     │  Extraction Layer   │
+     └──────────┬──────────┘
+                │
+    Backend (/api/orders/extract)         Frontend (/api/ai/extract)
+    1. CUSTOM_MODEL_URL (optional         1. Google Gemini API (text +
+       Qwen3.5-4B + LoRA endpoint)           vision OCR, model fallback)
+    2. Adaption SDK                       2. Offline deterministic parser
+    3. Google Gemini API (text/vision)             │
+    4. Local regex fallback                        ▼
+                │                    reconcileItemsWithLedger()
+                ▼                    (aliases, SKUs, pack weights,
+      _parse_model_output()           authoritative DB prices)
+      + resolve_item_with_memory()
+                │
+                ▼
+   Mandatory Human Review & Edit UI
+                │
+                ▼
+   Confirm Order → Update Stock, Khata & Merchant Memory
+```
 
-- **Informal Order Parsing:** Convert free-form typed text and handwritten list images into structured line items.
-- **Mandatory Review & Correction UI:** Side-by-side or inline review screen where the shopkeeper verifies, edits, or rejects AI-extracted items before saving.
-- **Merchant Memory (Alias & Correction Learning):** Database-backed mapping of informal/local item names to a shop's canonical products, updated when the shopkeeper corrects a parsed item.
-- **Order & Record Management:** Searchable list of confirmed orders with line-item details and payment/credit status.
-- **Basic Business Summary:** Daily/periodic overview of confirmed orders, item counts, and payment/credit totals.
-- **Supplier Bill Intake (Future Scope):** Parsing incoming supplier invoices into structured stock/expense records.
+- **Normalized Output Schema:** Every extraction backend outputs validated `[{"raw_name", "quantity", "unit"}]` items before ledger matching.
+- **ML Dataset Pipeline (`ml-adaption/`):** Contains synthetic Hinglish/Kannada dataset generation (`generate_dataset.py`) and audit tooling (`audit_dataset.py`, `audit_report.json`: `360` prompts, `0` schema errors, `0` train/eval duplicates). Training weights/logs are not stored in this repository.
 
 ---
 
-## AI Architecture Overview
+## Tech Stack
 
-VyapaarAI separates responsibilities across three distinct layers so that no single component is overloaded:
-
-1. **General Model Intelligence (Fine-Tuned SLM):**
-   - Responsible for understanding noisy, mixed-language retail text (quantities, units, item boundaries, payment intent).
-   - Trained via fine-tuning on retail/kirana order patterns rather than memorizing individual shop inventories.
-2. **Merchant Memory (Database-Backed):**
-   - Stores shop-specific product aliases, preferred units, and historical shopkeeper corrections in SQLite.
-   - Keeps personalization fast, inspectable, and isolated per shop without retraining the model.
-3. **Deterministic Backend Logic:**
-   - Handles schema validation (Pydantic), arithmetic calculations, state transitions, and persistence (SQLAlchemy).
-   - Ensures the AI never directly writes unvalidated or unconfirmed data to the database.
-
-For a detailed breakdown and system diagram, see [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
-
----
-
-## Planned Technology Stack
-
-| Layer | Planned Technology | Notes |
-| :--- | :--- | :--- |
-| **Frontend** | Next.js, React, TypeScript, Tailwind CSS | Web UI for order entry, review, and summaries |
-| **Backend** | Python, FastAPI | REST API and orchestration |
-| **Validation** | Pydantic | Strict request/response and draft validation |
-| **Database** | SQLite with SQLAlchemy | Local relational storage and merchant memory |
-| **OCR** | PaddleOCR | Subject to evaluation and accuracy testing on handwritten lists |
-| **AI Training** | Adaption Labs Adaptive Data & AutoScientist | Dataset curation and fine-tuning workflows |
-| **Initial Model Candidate** | Qwen 3.5 0.8B | Subject to availability, hardware constraints, and training results |
-
-*Note: The backend API is implemented. Image OCR is optional, and model inference requires a configured compatible local or hosted endpoint.*
+| Layer | Technology |
+| :--- | :--- |
+| **Frontend** | Next.js 15, React 19, TypeScript, Tailwind CSS, `lucide-react`, `qrcode.react` |
+| **Backend** | Python, FastAPI, Pydantic v2, Uvicorn, `httpx`, `rapidfuzz`, `python-dotenv` |
+| **Database** | Neon PostgreSQL (`SQLAlchemy 2.0` + `asyncpg`) with SQLite (`aiosqlite`) fallback |
+| **AI & OCR** | Google Gemini API (text & vision OCR), Adaption SDK, optional `CUSTOM_MODEL_URL` (Qwen3.5-4B + LoRA via Kaggle/ngrok), local regex fallback |
+| **Deployment** | Vercel multi-service (`vercel.json` routing `/api/ai/*` → frontend, `/api/*` → backend) + Neon CLI |
 
 ---
 
@@ -104,73 +89,42 @@ For a detailed breakdown and system diagram, see [`docs/ARCHITECTURE.md`](docs/A
 
 ```text
 VyapaarAI/
-├── backend/              # FastAPI service, DB models, OCR & inference wrappers
-│   └── README.md
-├── frontend/             # Planned Next.js + TypeScript + Tailwind web application
-│   └── README.md
-├── ml-adaption/          # Planned model fine-tuning and evaluation scripts
-│   ├── dataset/          # Dataset schemas, formatting scripts, and small manifests
-│   │   └── README.md
-│   └── README.md
-├── sample-data/          # Anonymized/synthetic sample orders and test inputs
-│   └── README.md
-├── docs/                 # Architecture and API planning documentation
-│   ├── ARCHITECTURE.md
-│   └── API_CONTRACT.md
-├── .gitignore            # Git ignore rules for Python, Node/Next.js, SQLite, secrets, and ML artifacts
-├── LICENSE               # MIT License
-└── README.md             # Project overview and documentation
+├── backend/
+│   ├── app/
+│   │   ├── main.py              # FastAPI app, startup column check, /api/health
+│   │   ├── database.py          # Async SQLAlchemy engine (Neon Postgres / SQLite)
+│   │   ├── models.py            # ORM models (inventory, aliases, customers, orders, ledger)
+│   │   ├── schemas.py           # Pydantic v2 request/response schemas
+│   │   ├── routers/             # orders, inventory, aliases, customers, insights
+│   │   └── services/            # adaption_client.py, extractor.py, memory.py
+│   ├── seed/catalogue/          # Idempotent 16-category Indian kirana seed data
+│   ├── scripts/                 # DB inspection, validation, and verification scripts
+│   └── requirements.txt
+├── frontend/
+│   ├── src/app/
+│   │   ├── page.tsx             # Main workspace shell & live health indicators
+│   │   └── api/ai/extract/      # Next.js AI extraction & ledger reconciliation route
+│   ├── src/components/          # Overview, OrderCapture, Orders, InventoryMemory, Khata, PrintSlip
+│   ├── src/lib/api.ts           # Typed API client with localStorage offline fallback
+│   └── src/types/vyapaar.ts     # Shared TypeScript interfaces
+├── ml-adaption/                 # Synthetic dataset generator, eval & audit pipeline
+├── docs/                        # ARCHITECTURE.md & API_CONTRACT.md
+├── neon.ts                      # Neon CLI config
+└── vercel.json                  # Multi-service deployment routing
 ```
 
 ---
 
-## Development Status
+## Local Setup
 
-**Current Stage:** Backend API and persistence implementation, with frontend integration in progress.
-
-- **Implemented:** FastAPI order extraction and confirmation routes, SQLite models and persistence, merchant alias memory, configurable LLM integration, and frontend application scaffolding.
-- **Not Yet Production-Ready:** OCR dependencies and model hosting/training; extraction requires a configured LLM endpoint.
-
-No model has been fine-tuned, and OCR remains an optional integration.
-
----
-
-## Team Contribution Instructions
-
-VyapaarAI is being developed by a four-person student team. To keep work organized while modules are being built:
-
-### Suggested Area Ownership
-
-| Role / Focus Area | Primary Directories | Planned Responsibilities |
-| :--- | :--- | :--- |
-| **1. Backend & Database** | `backend/`, `docs/API_CONTRACT.md` | FastAPI endpoints, Pydantic schemas, SQLAlchemy models, SQLite setup, deterministic validation, and merchant memory lookup |
-| **2. Frontend & Review UI** | `frontend/` | Next.js app, order entry/upload flows, mandatory human confirmation & correction UI, order history, and summary views |
-| **3. ML Adaptation & Evaluation** | `ml-adaption/`, `sample-data/` | Dataset curation with Adaptive Data, fine-tuning experiments with AutoScientist, prompt/schema design, and parsing evaluation |
-| **4. OCR & Pipeline Integration** | `backend/`, `sample-data/`, `docs/` | PaddleOCR evaluation on handwritten lists, image preprocessing, end-to-end parse pipeline integration, and testing |
-
-*Note: Feature ownership remains organized by these areas as development continues.*
-
-### Git Workflow
-
-1. Create a feature branch from `main` using a descriptive name (e.g., `docs/api-updates`, `feat/backend-scaffold`, `ml/dataset-schema`).
-2. Keep commits focused and clear.
-3. **Never commit** `.env` files, API keys, credentials, SQLite `.db` files, `node_modules/`, Python virtual environments, model weights/checkpoints, or private customer data.
-4. Open a pull request into `main` for team review before merging.
-
----
-
-## Setup Instructions
-
-To clone the repository locally:
+### 1. Clone the repository
 
 ```bash
-git clone <repository-url>
+git clone https://github.com/Sharon-Sunu-George/VyapaarAI.git
 cd VyapaarAI
 ```
 
-### Backend
-
-From the repository root, install and start the FastAPI service in PowerShell:
+### 2. Start the Backend (FastAPI)
 
 ```powershell
 cd backend
@@ -178,42 +132,66 @@ python -m venv .venv
 .\.venv\Scripts\Activate.ps1
 python -m pip install -r requirements.txt
 Copy-Item .env.example .env
+# Edit backend/.env with your DATABASE_URL, GEMINI_API_KEY, and optional CUSTOM_MODEL_URL / ADAPTION_API_KEY
 uvicorn app.main:app --reload
 ```
 
-The backend runs at `http://localhost:8000`; interactive API documentation is
-available at `http://localhost:8000/docs`. Configure an Ollama-compatible LLM
-endpoint in `backend/.env`. Image OCR is optional and requires Pillow, numpy,
-and either PaddleOCR or EasyOCR.
+- API runs at `http://localhost:8000`
+- Interactive Swagger docs at `http://localhost:8000/docs`
+- Health check at `http://localhost:8000/api/health`
 
-Frontend and ML setup instructions are maintained in their respective
-directory READMEs.
+*(Optional)* Seed the 16-category kirana catalogue into your configured database:
+
+```powershell
+python -m seed.seed_catalogue
+```
+
+### 3. Start the Frontend (Next.js)
+
+In a separate terminal:
+
+```powershell
+cd frontend
+npm install
+npm run dev
+```
+
+Open `http://localhost:3000`. In development, API calls automatically target `http://localhost:8000` (and `/api/ai/extract` runs on Next.js).
+
+### Environment Variables (`backend/.env`)
+
+| Variable | Required | Purpose |
+| :--- | :--- | :--- |
+| `DATABASE_URL` | Optional | Neon PostgreSQL URL (falls back to local SQLite if unset) |
+| `GEMINI_API_KEY` | Recommended | Text extraction and handwritten *parchi* Vision OCR |
+| `GEMINI_MODEL` | Optional | Preferred Gemini model override |
+| `CUSTOM_MODEL_URL` | Optional | External custom model `/extract` endpoint (e.g. Kaggle/ngrok) |
+| `ADAPTION_API_KEY` / `ADAPTION_MODEL` | Optional | Adaption SDK credentials for hosted extraction |
 
 ---
 
-## Future Roadmap
+## Useful Verification Commands
 
-1. **Phase 1 — Foundation & Contracts:** Finalize API contract, database schema, and sample dataset format. *(In progress)*
-2. **Phase 2 — Core Backend & Persistence:** Scaffold FastAPI, SQLite/SQLAlchemy models, and order confirmation endpoints.
-3. **Phase 3 — Frontend & Review Workflow:** Build Next.js UI for order entry, mandatory shopkeeper review/correction, and order listing.
-4. **Phase 4 — OCR & Model Adaptation:** Evaluate PaddleOCR on sample handwritten lists and run initial fine-tuning experiments on the candidate model.
-5. **Phase 5 — Merchant Memory & Integration:** Connect alias resolution and correction feedback loop to the database and verify end-to-end flow.
+```powershell
+# Type-check frontend
+cd frontend
+npx tsc --noEmit
+
+# Validate catalogue data offline (no DB needed)
+cd backend
+python scripts\validate_catalogue.py
+
+# Verify seeded catalogue & multilingual search in the live DB
+python scripts\verify_catalogue.py
+```
 
 ---
 
-## Recent Updates & Improvements
+## Git Workflow
 
-- **AI Order Extraction & Multimodal OCR Fallback:**
-  - Configured `gemini-3.8-flash` as the primary multimodal model with automatic fallback (`gemini-3.5-flash-lite` → `gemini-3-flash-preview` → `gemini-2.5-flash`) on `404`/`503`/`429` or `15s` timeouts, plus local `backend/.env` fallback for `GEMINI_API_KEY`.
-  - Added Indian *kirana* unit normalization (`bori`, `peti`, `tin`, `bottle`, `dabba`, etc.) and prefix/pack-size stripping (`"2kg chini"` → `"chini"`) for accurate catalog and Merchant Memory matching.
-- **Full 5-Module Kirana Workflow & State Safety:**
-  - **Post-Confirmation Receipt Flow:** Lifted receipt modal state so shopkeepers can print 80mm slips, share on WhatsApp, start a new order, or return to Overview without duplicate submissions.
-  - **Tab State & Draft Persistence:** Preserved in-progress order drafts, uploaded *parchi* images, and form inputs across all 5 tabs (`Overview`, `New Order`, `Orders`, `Inventory & Memory`, `Khata`).
-  - **Merchant Memory & Inventory Management:** Added **Stock Catalog** and **Merchant Memory** sub-tabs (view/add/delete learned aliases), `+5` quick restock, full SKU editing, `expiry_date` persistence in SQLite, and `ConfirmDialog` safety on destructive actions.
-  - **Khata / Udhaar Ledger:** Added **Add Customer**, **Edit Customer** (phone & credit limit), manual **Add Udhaar** entries, quick-settlement chips (`Full`, `50%`, `₹500`, `₹1,000`), and `Cash`/`UPI` payment modes.
-  - **Order Review & Dashboard:** Added a searchable SKU picker with inline `+ Add New SKU`, `Memory Match` / `Catalog Match` / `Needs Check` badges, `pending_reviews_count` alerts with **Resume Review & Confirm**, and a live `Synced` / `Offline` backend indicator.
-- **Warm Kirana Studio UI & Mobile Ergonomics:**
-  - Applied warm retail color tokens (`#F8F7F3` background, `#347A55` primary, `#E8E6DF` borders), `JetBrains Mono` for order IDs/OTPs/receipts, stacked mobile cards, `44px` touch targets, and `16px` mobile inputs.
+1. Branch from `main` using descriptive names (e.g. `feat/khata-filters`, `fix/order-matching`).
+2. Keep commits focused and run `npx tsc --noEmit` before pushing frontend changes.
+3. **Never commit** `.env` files, API keys, ngrok tokens, local `.db` files, `node_modules/`, `.venv/`, or model weights.
 
 ---
 
