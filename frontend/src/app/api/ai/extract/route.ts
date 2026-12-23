@@ -245,14 +245,40 @@ function reconcileItemsWithLedger(
 
     if (inv) {
       const unitPrice = inv.unit_price;
+      let adjustedQty = qty;
+      const reqUnit = (it.unit || "").toLowerCase();
+      const invUnit = (inv.unit || "").toLowerCase();
+      const isPackSku = ["pkt", "packet", "pack", "bag", "bori", "box", "bottle", "pouch", "jar", "tin", "can"].includes(invUnit);
+      const isBulkReq = ["kg", "g", "l", "ml"].includes(reqUnit);
+
+      if (isPackSku && isBulkReq) {
+        const packMatch = inv.canonical_name.match(/(\d+(?:\.\d+)?)\s*(kg|g|gm|l|ltr|litre|ml)\b/i);
+        if (packMatch) {
+          const packVal = parseFloat(packMatch[1]);
+          const rawPackUnit = packMatch[2].toLowerCase();
+          const normPackUnit =
+            rawPackUnit === "gm" ? "g" : rawPackUnit.startsWith("l") ? "l" : rawPackUnit;
+          if (normPackUnit === reqUnit && packVal > 0) {
+            if (Math.abs(qty - packVal) < 0.001) {
+              adjustedQty = 1;
+            } else {
+              // Requested bulk weight does not match pack weight (e.g. 2kg vs 5kg pkt).
+              // Default to 1 pack and flag for merchant review instead of multiplying.
+              adjustedQty = 1;
+              confidence = "medium";
+            }
+          }
+        }
+      }
+
       return {
         ...it,
         matchedSkuId: inv.id,
         itemName: inv.canonical_name,
-        quantity: qty,
+        quantity: adjustedQty,
         unit: inv.unit || it.unit || "pcs",
         unitPrice,
-        lineTotal: Math.round(unitPrice * qty * 100) / 100,
+        lineTotal: Math.round(unitPrice * adjustedQty * 100) / 100,
         confidence,
         matchSource: matchSource === "unmatched" ? "inventory" : matchSource,
       };

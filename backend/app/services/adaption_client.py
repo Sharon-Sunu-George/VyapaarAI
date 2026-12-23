@@ -39,20 +39,13 @@ async def is_custom_model_live() -> bool:
         return False
     base_url = f"{parts.scheme}://{parts.netloc}"
     headers = {"ngrok-skip-browser-warning": "true"}
+    timeout = httpx.Timeout(1.5, connect=1.0)
     try:
-        async with httpx.AsyncClient(timeout=2.5, headers=headers) as client:
+        async with httpx.AsyncClient(timeout=timeout, headers=headers) as client:
             resp = await client.get(f"{base_url}/health")
             if resp.headers.get("ngrok-error-code"):
                 return False
-            if resp.status_code < 400:
-                return True
-            if resp.status_code == 404:
-                # Server may be live without a /health route; try root.
-                root_resp = await client.get(base_url)
-                if root_resp.headers.get("ngrok-error-code"):
-                    return False
-                return root_resp.status_code < 400
-            return False
+            return resp.status_code < 400
     except Exception:
         return False
 

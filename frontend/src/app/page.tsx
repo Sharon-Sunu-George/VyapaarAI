@@ -151,17 +151,25 @@ export default function HomePage() {
               <>
                 <span
                   title={
-                    isCustomModelLive
-                      ? "Hosted custom model is live"
-                      : "Hosted custom model is offline"
+                    !isBackendOnline
+                      ? "Backend offline — using local browser storage"
+                      : isCustomModelLive
+                      ? "Synced — hosted custom model is live"
+                      : "Synced — hosted custom model offline (using fallback AI)"
                   }
                   aria-label={
-                    isCustomModelLive
+                    !isBackendOnline
+                      ? "Backend offline"
+                      : isCustomModelLive
                       ? "Hosted custom model is live"
-                      : "Hosted custom model is offline"
+                      : "Hosted custom model offline, using fallback AI"
                   }
                   className={`h-2.5 w-2.5 shrink-0 rounded-full ${
-                    isCustomModelLive ? "bg-emerald-500" : "bg-red-500"
+                    !isBackendOnline
+                      ? "bg-red-500"
+                      : isCustomModelLive
+                      ? "bg-emerald-500"
+                      : "bg-amber-400"
                   }`}
                 />
                 <span

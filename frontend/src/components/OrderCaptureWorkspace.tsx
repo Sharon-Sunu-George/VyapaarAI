@@ -911,16 +911,16 @@ export function OrderCaptureWorkspace({
               })}
             </div>
 
-            <div className="mt-4 hidden overflow-x-auto md:block">
-              <table className="w-full min-w-[600px] text-left text-sm">
+            <div className="mt-4 hidden overflow-x-hidden md:block">
+              <table className="w-full table-fixed text-left text-sm">
                 <thead>
                   <tr className="border-b border-border text-xs font-medium uppercase tracking-wider text-muted-foreground">
-                    <th className="pb-2.5 pr-3">Catalog Match</th>
-                    <th className="w-20 px-2 pb-2.5">Qty</th>
-                    <th className="w-20 px-2 pb-2.5">Unit</th>
-                    <th className="w-24 px-2 pb-2.5">Rate (₹)</th>
-                    <th className="w-24 px-2 pb-2.5 text-right">Total</th>
-                    <th className="w-10 pb-2.5 pl-2"></th>
+                    <th className="pb-2.5 pr-2">Catalog Match</th>
+                    <th className="w-16 px-1.5 pb-2.5 text-center">Qty</th>
+                    <th className="w-16 px-1.5 pb-2.5 text-center">Unit</th>
+                    <th className="w-20 px-1.5 pb-2.5 text-center">Rate (₹)</th>
+                    <th className="w-24 px-1.5 pb-2.5 text-right">Total</th>
+                    <th className="w-9 pb-2.5 pl-1"></th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border">
@@ -934,8 +934,8 @@ export function OrderCaptureWorkspace({
                         key={idx}
                         className={needsAttention ? "bg-amber-50/50" : undefined}
                       >
-                        <td className="py-2.5 pr-3">
-                          <div className="flex items-center gap-2">
+                        <td className="min-w-0 py-2.5 pr-2">
+                          <div className="flex min-w-0 items-center gap-2">
                             {needsAttention ? (
                               <span title={`Confidence: ${row.confidence}`}>
                                 <AlertCircle className="h-4 w-4 shrink-0 text-amber-600" />
@@ -1161,11 +1161,25 @@ export function OrderCaptureWorkspace({
                 </div>
 
                 {/* Payment Mode & Interactive Sub-panel */}
-                <div className="space-y-3 rounded-xl border border-border bg-background p-3.5">
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                      Payment Mode
-                    </span>
+                <div className="space-y-3 rounded-xl border border-border bg-background p-3.5 pb-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                        Payment Mode
+                      </span>
+                      {(() => {
+                        const src = extractedText || rawText || "";
+                        const udhaarMatch = src.match(
+                          /\budhaar\s*[:\-]?\s*(?:₹|rs\.?\s*)?(\d+(?:\.\d+)?)\s*(?:rs\.?|₹)?/i
+                        );
+                        if (!udhaarMatch) return null;
+                        return (
+                          <span className="inline-flex items-center rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-medium text-amber-800">
+                            Note: Udhaar ₹{udhaarMatch[1]}
+                          </span>
+                        );
+                      })()}
+                    </div>
                     <div className="flex rounded-lg border border-border bg-card p-0.5">
                       {(["cash", "upi", "udhaar"] as PaymentMode[]).map(
                         (mode) => (
